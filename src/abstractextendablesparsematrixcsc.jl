@@ -154,47 +154,49 @@ end
 
 SparseArrays._checkbuffers(ext::AbstractExtendableSparseMatrixCSC) = SparseArrays._checkbuffers(sparse(ext))
 
-"""
-     Base.:\\(::AbstractExtendableSparseMatrixCSC, b)
+@static if VERSION < v"1.15.0-DEV.0"
+    """
+         Base.:\\(::AbstractExtendableSparseMatrixCSC, b)
 
 
-[`\\`](@ref) for ExtendableSparse. It calls the LU factorization form Sparspak.jl, unless GPL components
-are allowed  in the Julia sysimage and the floating point type of the matrix is Float64 or Complex64.
-In that case, Julias standard `\` is called, which is realized via UMFPACK.
-"""
-function Base.:\(
-        ext::AbstractExtendableSparseMatrixCSC{Tv, Ti},
-        b::AbstractVector
-    ) where {Tv, Ti}
-    return sparspaklu(sparse(ext)) \ b
+    [`\\`](@ref) for ExtendableSparse. It calls the LU factorization form Sparspak.jl, unless GPL components
+    are allowed  in the Julia sysimage and the floating point type of the matrix is Float64 or Complex64.
+    In that case, Julias standard `\` is called, which is realized via UMFPACK.
+    """
+    function Base.:\(
+            ext::AbstractExtendableSparseMatrixCSC{Tv, Ti},
+            b::AbstractVector
+        ) where {Tv, Ti}
+        return sparspaklu(sparse(ext)) \ b
+    end
+
+
+    """
+         Base.:\\(Symmetric(::AbstractExtendableSparseMatrixCSC), b)
+
+    [`\\`](@ref) for Symmetric{ExtendableSparse}
+    """
+    function Base.:\(
+            symm_ext::Symmetric{Tm, T},
+            b::AbstractVector
+        ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
+        return Symmetric(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
+    end
+
+    """
+         Base.:\\(Hermitian(::AbstractExtendableSparseMatrixCSC), b)
+
+    [`\\`](@ref) for Hermitian{ExtendableSparse}
+    """
+    function Base.:\(
+            symm_ext::Hermitian{Tm, T},
+            b::AbstractVector
+        ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
+        return Hermitian(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
+    end
 end
 
-
-"""
-     Base.:\\(Symmetric(::AbstractExtendableSparseMatrixCSC), b)
-
-[`\\`](@ref) for Symmetric{ExtendableSparse}
-"""
-function Base.:\(
-        symm_ext::Symmetric{Tm, T},
-        b::AbstractVector
-    ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
-    return Symmetric(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
-end
-
-"""
-     Base.:\\(Hermitian(::AbstractExtendableSparseMatrixCSC), b)
-
-[`\\`](@ref) for Hermitian{ExtendableSparse}
-"""
-function Base.:\(
-        symm_ext::Hermitian{Tm, T},
-        b::AbstractVector
-    ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
-    return Hermitian(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
-end
-
-if USE_GPL_LIBS
+@static if USE_GPL_LIBS && VERSION < v"1.15.0-DEV.0"
     for (Tv) in (:Float64, :ComplexF64)
         @eval begin
             function Base.:\(
