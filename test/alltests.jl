@@ -139,6 +139,10 @@ end
     include("test_dirichlet.jl")
 end
 
+@testset "Dirichlet missing diagonals" begin
+    include("test_dirichlet_missing.jl")
+end
+
 @testset "LinearSolve" begin
     include("test_linearsolve.jl")
 end

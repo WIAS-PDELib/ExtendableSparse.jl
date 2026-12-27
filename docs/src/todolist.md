@@ -269,6 +269,10 @@ types. Conversion of a `SparseMatrixDILNKC{Float32, Int}` already fails.
 
 ### 10. Handle missing diagonal entries in Dirichlet elimination
 
+**Solved — 2026-12-27.** Missing unit diagonals are inserted after shape/marker
+validation. The copying variant preserves shared patterns only when no insertion
+is needed. Regression: `test/test_dirichlet_missing.jl`.
+
 **Correctness · Verified**
 
 Location: `src/sparsematrixcsc.jl:124-165`.
@@ -278,13 +282,13 @@ no stored diagonal is zeroed without inserting the promised unit diagonal.
 For a `2 × 2` matrix containing only entry `(1, 2)`, marking node 1 produces the
 zero matrix rather than a matrix with `(1, 1) == 1`.
 
-- [ ] Either insert missing unit diagonals or explicitly validate/document a
+- [x] Either insert missing unit diagonals or explicitly validate/document a
       stored-diagonal precondition and fail before mutation.
-- [ ] Validate square shape and marker length before any writes.
-- [ ] Preserve the documented shared-pattern behavior of the copying variant:
+- [x] Validate square shape and marker length before any writes.
+- [x] Preserve the documented shared-pattern behavior of the copying variant:
       detach the structure if insertion is needed, rather than altering the
       original matrix through shared index arrays.
-- [ ] Test missing diagonals, invalid markers, and all/none marked.
+- [x] Test missing diagonals, invalid markers, and all/none marked.
 
 ### 11. Check low-level linked-list bounds before mutation and clarify capacity limits
 
