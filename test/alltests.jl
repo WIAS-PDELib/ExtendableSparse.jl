@@ -135,6 +135,10 @@ end
     include("test_fdrand.jl")
 end
 
+@testset "fdrand numeric refresh" begin
+    include("test_fdrand_reset.jl")
+end
+
 @testset "Backslash" begin
     include("test_backslash.jl")
 end

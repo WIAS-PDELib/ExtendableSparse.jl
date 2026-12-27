@@ -46,12 +46,43 @@ function sprand_sdd!(A::AbstractSparseMatrix{Tv, Ti}; nnzrow = 4) where {Tv, Ti}
     return A
 end
 
+_fdrand_update!(A::AbstractMatrix, v, i, j) = (A[i, j] += v)
+_fdrand_update!(A::Union{SparseMatrixCSC, AbstractExtendableSparseMatrixCSC, AbstractSparseMatrixExtension}, v, i, j) = updateindex!(A, +, v, i, j)
+
+_zero_fdrand!(A::AbstractMatrix) = fill!(A, zero(eltype(A)))
+
+function _zero_fdrand!(A::Union{SparseMatrixCSC, AbstractExtendableSparseMatrixCSC})
+    fill!(nonzeros(A), zero(eltype(A)))
+    return A
+end
+
+function _zero_fdrand!(A::Union{SparseMatrixLNK, SparseMatrixDILNKC})
+    fill!(A.nzval, zero(eltype(A)))
+    return A
+end
+
+function _zero_fdrand!(A::SparseMatrixDict)
+    z = zero(eltype(A))
+    for key in keys(A.values)
+        A.values[key] = z
+    end
+    return A
+end
+
+_flush_fdrand!(A::AbstractMatrix) = A
+_flush_fdrand!(A::AbstractExtendableSparseMatrixCSC) = flush!(A)
+
 """
 $(SIGNATURES)
 
-After setting  all nonzero entries  to zero, fill resp.  update matrix
+After setting all stored entries to zero, fill resp. update matrix
 with finite  difference discretization data  on a unit  hypercube. See
 [`fdrand`](@ref) for documentation of the parameters.
+
+Existing sparsity patterns and partitioning are retained; pending wrapper entries
+are flushed before zeroing. This is a numeric refresh, not an empty-structure
+`reset!`. The default update uses `updateindex!` for sparse matrices and extensions,
+allowing incremental MT assembly without reading unflushed entries.
 
 It is required that `size(A)==(N,N)` where `N=nx*ny*nz`
 """
@@ -60,7 +91,7 @@ function fdrand!(
         nx,
         ny = 1,
         nz = 1;
-        update = (A, v, i, j) -> A[i, j] += v,
+        update = _fdrand_update!,
         rand = () -> rand(eltype(A))
     ) where {T <: AbstractMatrix}
     sz = size(A)
@@ -69,22 +100,7 @@ function fdrand!(
         error("Matrix size mismatch")
     end
 
-    _flush!(m::AbstractExtendableSparseMatrixCSC) = flush!(m)
-    _flush!(m::SparseMatrixCSC) = m
-    _flush!(m::AbstractSparseMatrixExtension) = m
-
-    _nonzeros(m::Matrix) = vec(m)
-    _nonzeros(m::ExtendableSparseMatrix) = nonzeros(m)
-    _nonzeros(m::SparseMatrixLNK) = m.nzval
-    _nonzeros(m::SparseMatrixDILNKC) = m.nzval
-    _nonzeros(m::SparseMatrixCSC) = nonzeros(m)
-
-    zero!(A::AbstractMatrix{T}) where {T} = A .= zero(T)
-    zero!(A::SparseMatrixCSC{T, Ti}) where {T, Ti} = _nonzeros(A) .= zero(T)
-    zero!(A::AbstractExtendableSparseMatrixCSC) = reset!(A)
-    zero!(A::AbstractSparseMatrixExtension) = nothing
-
-    zero!(A)
+    _zero_fdrand!(A)
 
     function update_pair(A, v, i, j)
         update(A, -v, i, j)
@@ -124,7 +140,7 @@ function fdrand!(
             end
         end
     end
-    return _flush!(A)
+    return _flush_fdrand!(A)
 end
 
 """
@@ -215,7 +231,7 @@ Parameters+ default values:
 |                              `ny` | Number of unknowns in y direction  |
 |                              `nz` | Number of unknowns in z direction  |   
 |    `matrixtype = SparseMatrixCSC` | Matrix type                        |
-|  `update = (A,v,i,j)-> A[i,j]+=v` | Element update function            |
+|             `update = _fdrand_update!` | Additive update (`updateindex!` for sparse inputs) |
 |    `rand =()-> rand()`            | Random number generator            |
 |    `symmetric=true`               | Whether to create symmetric matrix or not|
                                                                              
@@ -231,7 +247,7 @@ function fdrand(
         ny = 1,
         nz = 1;
         matrixtype::Union{Type, Symbol} = SparseMatrixCSC,
-        update = (A, v, i, j) -> A[i, j] += v,
+        update = _fdrand_update!,
         rand = () -> 0.1 + rand(),
         symmetric = true
     ) where {T}

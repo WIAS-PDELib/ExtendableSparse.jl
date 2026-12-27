@@ -190,6 +190,11 @@ environment.
 
 ## P2 — correctness and regression coverage
 
+Items **7–12 are solved**. Completion verification: **2,981 full-suite checks
+passed** on Julia 1.14.0-rc2 with 20 threads; the 1,272 focused regressions added
+for these items also passed with one thread. Item 13 and the remaining P2/P3
+work remain open.
+
 ### 7. Validate partition invariants before parallel work
 
 **Solved — 2026-12-27.** Boundary and block partitions are validated, caller-owned
@@ -320,6 +325,17 @@ zeros.
 
 ### 12. Make repeated `fdrand!` obey a consistent reset contract
 
+**Solved — 2026-12-27.** Numeric refresh zeros stored values without discarding
+patterns or partitioning; wrapper entries are flushed first. The default additive
+update supports unflushed MT assembly. Regression: `test/test_fdrand_reset.jl`,
+covering dense/CSC/tridiagonal matrices, all supplied extensions, and ST/MT wrappers.
+
+An illustrative warmed ten-sample check with 1,000 unknowns measured first ST
+assembly separately from fixed-pattern refresh, checking numerical equality after
+each. First assembly allocated 214,544 bytes; refresh allocated zero. Fastest
+observations were 54.682 µs and 15.697 µs respectively; these are workload/session
+observations, not portable performance guarantees or timing-test thresholds.
+
 **Correctness and performance · Verified**
 
 Location: `src/sprand.jl:58-87`.
@@ -330,10 +346,10 @@ the same LNK extension double its values instead of reproducing the matrix.
 Conversely, the extendable-wrapper branch calls `reset!`, discarding a reusable
 sparsity pattern even when only a numeric refresh is intended.
 
-- [ ] Distinguish an empty-structure reset from zeroing existing values and apply
+- [x] Distinguish an empty-structure reset from zeroing existing values and apply
       the documented operation consistently across supported backends.
-- [ ] Test two consecutive calls on CSC, each extension, and each wrapper.
-- [ ] Benchmark first assembly and fixed-pattern updates separately; do not
+- [x] Test two consecutive calls on CSC, each extension, and each wrapper.
+- [x] Benchmark first assembly and fixed-pattern updates separately; do not
       accidentally benchmark accumulation on uncleared extension storage.
 
 ### 13. Close tests that currently exercise the wrong path or no correctness property
