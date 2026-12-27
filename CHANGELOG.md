@@ -5,6 +5,7 @@
 - 2026-12-27: Prioritized correctness and performance review in `docs/src/todolist.md`.
 
 ### Fixed
+- 2026-12-27: Validate partition coverage and ownership before parallel work; add optional coloring checks (P2 #7).
 - 2026-12-27: Eliminate the block-Jacobi construction race and validate matrix/vector dimensions (P1 #1).
 - 2026-12-27: Correct MT multiplication dimensions, result types, multiple right-hand sides, and scaled `mul!` (P1 #2).
 - 2026-12-27: Preserve nonsymmetric matrix orientation in point-block conversion and block ILU (P1 #3).

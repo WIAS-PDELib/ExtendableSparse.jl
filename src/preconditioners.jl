@@ -151,23 +151,27 @@ or [ 1:2:n, 2:2:n].
 
 `factorizations` is a thread safe callable `factorizations(A)` (Function or struct) which allows to create a factorization (with `ldiv!` methods)
 from a submatrix of A, or a vector thereof.
+
+Partitions must cover each unknown exactly once. They are copied at construction
+and must not be mutated while the preconditioner is in use.
 """
 function BlockPreconditioner(
         A::AbstractSparseMatrixCSC;
         partitioning = [1:size(A, 1)],
         factorizations = (A) -> nothing
     )
-    nall = sum(length, partitioning)
     n = size(A, 1)
-    if nall != n
-        @error "BlockPreconditioner: sum(length,partitioning)=$(nall) but n=$(n)"
-    end
+    size(A, 2) == n || throw(DimensionMismatch("block preconditioners require a square matrix"))
+    partitioning = [copy(part) for part in partitioning]
+    _check_block_partitioning(n, partitioning)
     np = length(partitioning)
 
-    if !isa(factorizations, Vector)
+    if !isa(factorizations, AbstractVector)
         factorizations = fill(factorizations, np)
     end
+    length(factorizations) == np || throw(DimensionMismatch("one factorization builder is required per partition"))
 
+    A = sparse(A)
     facts = Vector{Any}(undef, np)
     Threads.@threads for ipart in 1:np
         AP = A[partitioning[ipart], partitioning[ipart]]
@@ -180,6 +184,8 @@ end
 function LinearAlgebra.ldiv!(p::BlockPreconditioner, v)
     (; factorizations, partitioning) = p
     np = length(partitioning)
+    Base.require_one_based_indexing(v)
+    length(v) == sum(length, partitioning; init = 0) || throw(DimensionMismatch("vector must match the preconditioner size"))
 
     Threads.@threads for ipart in 1:np
         if allow_views(factorizations[ipart])
@@ -196,6 +202,8 @@ end
 function LinearAlgebra.ldiv!(u, p::BlockPreconditioner, v)
     (; factorizations, partitioning) = p
     np = length(partitioning)
+    Base.require_one_based_indexing(u, v)
+    length(u) == length(v) == sum(length, partitioning; init = 0) || throw(DimensionMismatch("vectors must match the preconditioner size"))
     Threads.@threads  for ipart in 1:np
         if allow_views(factorizations[ipart])
             ldiv!(view(u, partitioning[ipart]), factorizations[ipart], view(v, partitioning[ipart]))

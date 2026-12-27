@@ -17,6 +17,10 @@ in general would use a partition of e.g. finite elements compatible to the parti
 matrix-vector multiplication. This approach is compatible with the current choice of the standard Julia
 sparse  ecosystem which prefers compressed column storage (CSC) over compressed row storage (CSR).
 
+Updates to existing CSC entries are not atomic: concurrent assembly must use a
+conflict-free schedule. Distinct extension partition IDs only separate new-entry
+storage; they do not protect existing entries.
+
 """
 mutable struct GenericMTExtendableSparseMatrixCSC{Tm <: AbstractSparseMatrixExtension, Tv, Ti <: Integer} <: AbstractExtendableSparseMatrixCSC{Tv, Ti}
     cscmatrix::SparseMatrixCSC{Tv, Ti}
@@ -26,6 +30,7 @@ mutable struct GenericMTExtendableSparseMatrixCSC{Tm <: AbstractSparseMatrixExte
 end
 
 function GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}(n, m, p::Integer = 1) where {Tm <: AbstractSparseMatrixExtension, Tv, Ti}
+    p > 0 || throw(ArgumentError("the number of extension partitions must be positive"))
     return GenericMTExtendableSparseMatrixCSC(
         spzeros(Tv, Ti, m, n),
         [_new_extension(Tm, Tv, Ti, m, n) for i in 1:p],
@@ -37,9 +42,20 @@ end
 """
     $(TYPEDSIGNATURES)
 
-Set node partitioning.
+Set node partitioning, checking boundary ordering and complete column/partition
+coverage. The boundary vectors are copied.
+
+With `check=true`, flush pending entries and additionally reject same-color
+partitions whose columns share stored rows. Repeat this structural check after
+adding entries, since a previously conflict-free coloring may become invalid.
 """
-function partitioning!(ext::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}, colparts, partnodes) where {Tm, Tv, Ti}
+function partitioning!(ext::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}, colparts, partnodes; check = false) where {Tm, Tv, Ti}
+    colparts = Vector{Ti}(colparts)
+    partnodes = Vector{Ti}(partnodes)
+    _check_partition_boundaries(size(ext, 2), colparts, partnodes)
+    if check
+        _check_partition_rows(sparse(ext), colparts, partnodes)
+    end
     ext.partnodes = partnodes
     ext.colparts = colparts
     return ext
@@ -60,8 +76,8 @@ function Base.similar(M::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}, ::Type{
     (m, n) = size(M)
     p = length(M.xmatrices)
     xmatrices = [_new_extension(Tm, T, Ti, m, n) for i in 1:p]
-    colparts = M.colparts
-    partnodes = M.partnodes
+    colparts = copy(M.colparts)
+    partnodes = copy(M.partnodes)
     return GenericMTExtendableSparseMatrixCSC(
         spzeros(T, Ti, m, n),
         xmatrices,
@@ -75,6 +91,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function reset!(ext::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}, p::Integer) where {Tm, Tv, Ti}
+    p > 0 || throw(ArgumentError("the number of extension partitions must be positive"))
     m, n = size(ext.cscmatrix)
     ext.cscmatrix = spzeros(Tv, Ti, m, n)
     ext.xmatrices = [_new_extension(Tm, Tv, Ti, m, n) for i in 1:p]
@@ -179,6 +196,7 @@ function rawupdateindex!(
         j,
         tid = 1
     ) where {Op}
+    checkbounds(ext.xmatrices, tid)
     k = findindex(ext.cscmatrix, i, j)
     return if k > 0
         ext.cscmatrix.nzval[k] = op(ext.cscmatrix.nzval[k], v)
@@ -199,6 +217,7 @@ function updateindex!(
         j,
         tid = 1
     ) where {Op}
+    checkbounds(ext.xmatrices, tid)
     k = findindex(ext.cscmatrix, i, j)
     return if k > 0
         ext.cscmatrix.nzval[k] = op(ext.cscmatrix.nzval[k], v)
@@ -237,6 +256,7 @@ function LinearAlgebra.mul!(r::AbstractVector, ext::GenericMTExtendableSparseMat
     Base.require_one_based_indexing(r, x)
     m, n = size(ext)
     length(x) == n && length(r) == m || throw(DimensionMismatch("vectors must match the matrix dimensions"))
+    _check_partition_boundaries(n, ext.colparts, ext.partnodes)
     flush!(ext)
     A = ext.cscmatrix
     colparts = ext.colparts

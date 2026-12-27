@@ -192,6 +192,11 @@ environment.
 
 ### 7. Validate partition invariants before parallel work
 
+**Solved — 2026-12-27.** Boundary and block partitions are validated, caller-owned
+partition vectors are copied, and invalid extension IDs are rejected.
+`partitioning!(...; check=true)` checks row conflicts in the current structure;
+repeat it after structural additions. Regression: `test/test_partition_validation.jl`.
+
 **Correctness and safety · Invalid partitions verified; race risks from inspection**
 
 Locations: `src/genericmtextendablesparsematrixcsc.jl:28-45,167-230`,
@@ -206,13 +211,13 @@ error on a mismatch, and does not check duplicates or coverage. For a three-row
 matrix it accepts `[[1, 2], [2]]`: one unknown is omitted and two threads can
 write the same output entry.
 
-- [ ] Validate partition counts, coverage, ranges, uniqueness, and factorization
+- [x] Validate partition counts, coverage, ranges, uniqueness, and factorization
       vector lengths; throw informative exceptions instead of continuing.
-- [ ] Document that MT updates to existing CSC entries are not atomic and require
+- [x] Document that MT updates to existing CSC entries are not atomic and require
       conflict-free scheduling; extension partition IDs alone do not ensure it.
-- [ ] Provide an optional structural check that same-color column partitions do
+- [x] Provide an optional structural check that same-color column partitions do
       not write common output rows. Define how structural changes invalidate it.
-- [ ] Avoid accidental mutable partition sharing in `similar`, or document it.
+- [x] Avoid accidental mutable partition sharing in `similar`, or document it.
 
 ### 8. Fix dictionary-extension cancellation and CSC coordinate copying
 

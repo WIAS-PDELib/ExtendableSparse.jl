@@ -83,6 +83,10 @@ end
     include("test_mt_multiplication.jl")
 end
 
+@testset "Partition validation" begin
+    include("test_partition_validation.jl")
+end
+
 @testset "Constructors" begin
     include("test_constructors.jl")
 end
