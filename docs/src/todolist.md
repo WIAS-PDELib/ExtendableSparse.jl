@@ -26,8 +26,14 @@ documentation build were not run.
 
 Items are ordered by importance, considering severity, affected code paths, and
 the strength of the evidence. Keep fixes non-breaking where possible.
+Problem descriptions and source line numbers refer to the review baseline;
+**Solved** notices describe the implemented changes.
 
-## P1 — address first
+P1 completion checks: **1,709 full-suite checks passed** on Julia 1.14.0-rc2 with
+20 threads. Focused regressions for items 1–5 also passed with one thread, and
+default-builder construction was checked without loading LinearSolve.
+
+## P1 — solved
 
 ### 1. Remove the shared scratch matrix from threaded block Jacobi construction
 
@@ -153,7 +159,12 @@ creates a default Float64/Int extension instead of the requested types.
 
 ### 6. Repair preconditioner-builder defaults and complete the solve interface
 
-**Correctness · Defaults verified; extension interface from inspection**
+**Solved — 2026-12-27.** Defaults defer UMFPACK selection to the optional
+LinearSolve extension, and the wrapper supports both `ldiv!` interfaces.
+Regression: `test/test_preconbuilders.jl`, including the documented block-builder
+example. Construction without LinearSolve was also checked separately.
+
+**Correctness · Defaults and solve interfaces verified**
 
 Locations: `src/preconbuilders.jl:7-16,50-79`,
 `ext/ExtendableSparseLinearSolveExt.jl:8-23`,
@@ -167,13 +178,14 @@ bindings inside ExtendableSparse.
 The LinearSolve extension defines only three-argument `ldiv!` for its wrapper,
 whereas the two-argument block-preconditioner path calls `ldiv!(factor, v)`.
 This needs an explicit compatibility check and, where absent, an implementation.
-LinearSolve was not available in the focused REPL environment, so that extension
-case was not separately executed.
+At review time, LinearSolve was not available in the focused REPL environment.
+The new regression test exercises the extension in the optional-dependency test
+environment.
 
-- [ ] Resolve optional-package defaults through the extension without making
+- [x] Resolve optional-package defaults through the extension without making
       LinearSolve a mandatory dependency. Keep explicit-method construction.
-- [ ] Provide/test both `ldiv!(u, P, v)` and `ldiv!(P, v)` for supported wrappers.
-- [ ] Test default constructors, the documented block-builder example, and
+- [x] Provide/test both `ldiv!(u, P, v)` and `ldiv!(P, v)` for supported wrappers.
+- [x] Test default constructors, the documented block-builder example, and
       in-place block application in the optional-dependency test environment.
 
 ## P2 — correctness and regression coverage

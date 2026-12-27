@@ -5,13 +5,17 @@
 #
 
 """
-        LinearSolvePreconBuilder(; method=UMFPACKFactorization())
+        LinearSolvePreconBuilder(; method=nothing)
 
 Return callable object constructing a formal left preconditioner from a sparse LU factorization using LinearSolve
 as the `precs` parameter for a  [`BlockPreconBuilder`](@ref)  or  iterative methods wrapped by LinearSolve.jl.
+
+With `method=nothing`, use `LinearSolve.UMFPACKFactorization()` when the builder is
+called. Import LinearSolve before applying the builder; constructing it does not
+require the optional dependency.
 """
 Base.@kwdef struct LinearSolvePreconBuilder
-    method = UMFPACKFactorization()
+    method = nothing
 end
 (::LinearSolvePreconBuilder)(A, p) = error("import LinearSolve in order to use LinearSolvePreconBuilder")
 
@@ -48,7 +52,7 @@ end
 
 
 """
-     BlockPreconBuilder(;precs=UMFPACKPreconBuilder(),  
+     BlockPreconBuilder(;precs=LinearSolvePreconBuilder(),
                          partitioning = A -> [1:size(A,1)]
 
 Return callable object constructing a left block Jacobi preconditioner 
@@ -61,7 +65,7 @@ from partition of unknowns.
    or a vector of functions - one for each partition.
 """
 Base.@kwdef mutable struct BlockPreconBuilder
-    precs = UMFPACKPreconBuilder()
+    precs = LinearSolvePreconBuilder()
     partitioning = A -> [1:size(A, 1)]
 end
 

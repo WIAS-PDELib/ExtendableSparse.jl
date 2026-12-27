@@ -131,6 +131,10 @@ end
     include("test_linearsolve.jl")
 end
 
+@testset "Preconditioner builders" begin
+    include("test_preconbuilders.jl")
+end
+
 @testset "Symmetric" begin
     include("test_symmetric.jl")
 end
