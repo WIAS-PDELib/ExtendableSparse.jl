@@ -372,22 +372,28 @@ end
     Base.sum(M::AbstractVector{TM}) where TM<:AbstractExtendableSparseMatrixCSC
 
 Efficient sum of ExtendableSparse matrices.
+
+All matrices must have the same dimensions. An empty collection raises an
+`ArgumentError`, because its matrix dimensions cannot be inferred.
 """
 function Base.sum(M::AbstractVector{TM}) where {TM <: AbstractExtendableSparseMatrixCSC}
+    isempty(M) && throw(ArgumentError("cannot sum an empty collection of matrices without dimensions"))
+    m, n = size(first(M))
+    all(A -> size(A) == (m, n), M) || throw(DimensionMismatch("all matrices must have the same dimensions"))
     Ti = promote_type(indtype.(M)...)
     Tv = promote_type(eltype.(M)...)
-    return _sum(M, Tv, Ti)
+    return _sum(M, Tv, Ti, m, n)
 end
 
-function _sum(M, ::Type{Tv}, ::Type{Ti}) where {Tv, Ti}
+function _sum(M, ::Type{Tv}, ::Type{Ti}, m, n) where {Tv, Ti}
     l = sum(nnz, M)
     I = Vector{Ti}(undef, l)
     J = Vector{Ti}(undef, l)
     V = Vector{Tv}(undef, l)
 
     i = 1
-    @time for m in M
-        (; colptr, nzval, rowval) = sparse(m)
+    @time for A in M
+        (; colptr, nzval, rowval) = sparse(A)
         for icsc in 1:(length(colptr) - 1)
             for j in colptr[icsc]:(colptr[icsc + 1] - 1)
                 I[i] = rowval[j]
@@ -397,7 +403,7 @@ function _sum(M, ::Type{Tv}, ::Type{Ti}) where {Tv, Ti}
             end
         end
     end
-    return SparseArrays.sparse!(I, J, V)
+    return SparseArrays.sparse!(I, J, V, m, n, +)
 end
 
 """

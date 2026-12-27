@@ -107,6 +107,10 @@ end
     include("test_operations.jl")
 end
 
+@testset "Matrix sums" begin
+    include("test_sum.jl")
+end
+
 @testset "fdrand" begin
     include("test_fdrand.jl")
 end

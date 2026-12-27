@@ -106,6 +106,10 @@ hide the error.
 
 ### 4. Preserve matrix dimensions and validate shapes in `sum`
 
+**Solved — 2026-12-27.** Summation validates a common shape and passes it explicitly
+to CSC construction; empty collections raise a documented `ArgumentError`.
+Regression: `test/test_sum.jl`.
+
 **Correctness · Verified**
 
 Location: `src/abstractextendablesparsematrixcsc.jl:376-401`.
@@ -115,11 +119,11 @@ Location: `src/abstractextendablesparsematrixcsc.jl:376-401`.
 summing two empty `4 × 5` matrices returns `0 × 0`. Incompatible matrix sizes
 are accepted when their stored coordinates happen to fit.
 
-- [ ] Establish a common `(m, n)`, reject incompatible shapes with
+- [x] Establish a common `(m, n)`, reject incompatible shapes with
       `DimensionMismatch`, and pass dimensions explicitly to `sparse!`.
-- [ ] Define and test the behavior of an empty vector of matrices; do not infer
+- [x] Define and test the behavior of an empty vector of matrices; do not infer
       a matrix shape from coordinates or element type alone.
-- [ ] Cover trailing empty rows/columns, rectangular inputs, all-zero inputs,
+- [x] Cover trailing empty rows/columns, rectangular inputs, all-zero inputs,
       stored zeros, duplicate coordinates, and mixed value/index types.
 
 ### 5. Preserve requested value/index types in `similar` and generic constructors

@@ -8,6 +8,7 @@
 - 2026-12-27: Eliminate the block-Jacobi construction race and validate matrix/vector dimensions (P1 #1).
 - 2026-12-27: Correct MT multiplication dimensions, result types, multiple right-hand sides, and scaled `mul!` (P1 #2).
 - 2026-12-27: Preserve nonsymmetric matrix orientation in point-block conversion and block ILU (P1 #3).
+- 2026-12-27: Preserve explicit matrix dimensions in sums and reject incompatible or empty collections (P1 #4).
 
 ### Changed
 - Prepare for Julia 1.15: 
