@@ -15,28 +15,28 @@ end
 function GenericExtendableSparseMatrixCSC{Tm}(::Type{Tv}, m::Integer, n::Integer) where {Tm <: AbstractSparseMatrixExtension, Tv}
     return GenericExtendableSparseMatrixCSC(
         spzeros(Tv, Int, m, n),
-        Tm{Tv, Int}(m, n)
+        _new_extension(Tm, Tv, Int, m, n)
     )
 end
 
 function GenericExtendableSparseMatrixCSC{Tm, Tv, Ti}(m::Integer, n::Integer) where {Tm <: AbstractSparseMatrixExtension, Tv, Ti <: Integer}
     return GenericExtendableSparseMatrixCSC(
         spzeros(Tv, Ti, m, n),
-        Tm(m, n)
+        _new_extension(Tm, Tv, Ti, m, n)
     )
 end
 
 function GenericExtendableSparseMatrixCSC{Tm, Tv, Ti}(m::Integer, n::Integer, colptr::Vector{Ti}, rowvals::Vector{Ti}, nzval::Vector{Tv}) where {Tm <: AbstractSparseMatrixExtension, Tv, Ti <: Integer}
     return GenericExtendableSparseMatrixCSC(
         SparseMatrixCSC(m, n, colptr, rowvals, nzval),
-        Tm(m, n)
+        _new_extension(Tm, Tv, Ti, m, n)
     )
 end
 
 function GenericExtendableSparseMatrixCSC{Tm, Tv, Ti}(A::SparseMatrixCSC{Tv, Ti}) where {Tm <: AbstractSparseMatrixExtension, Tv, Ti <: Integer}
-    return GenericExtendableSparseMatrixCSC{Tm, Tv, Ti}(
+    return GenericExtendableSparseMatrixCSC(
         SparseMatrixCSC(A),
-        Tm(size(A)...)
+        _new_extension(Tm, Tv, Ti, size(A)...)
     )
 end
 
@@ -66,7 +66,7 @@ nnznew(ext::GenericExtendableSparseMatrixCSC) = nnz(ext.xmatrix)
 function reset!(ext::GenericExtendableSparseMatrixCSC{Tm, Tv, Ti}) where {Tm, Tv, Ti}
     m, n = size(ext.cscmatrix)
     ext.cscmatrix = spzeros(Tv, Ti, m, n)
-    ext.xmatrix = Tm(m, n)
+    ext.xmatrix = _new_extension(Tm, Tv, Ti, m, n)
     return ext
 end
 
@@ -77,7 +77,7 @@ end
 function flush!(ext::GenericExtendableSparseMatrixCSC{Tm, Tv, Ti}) where {Tm, Tv, Ti}
     if nnz(ext.xmatrix) > 0
         ext.cscmatrix = ext.xmatrix + ext.cscmatrix
-        ext.xmatrix = Tm(size(ext.cscmatrix)...)
+        ext.xmatrix = _new_extension(Tm, Tv, Ti, size(ext.cscmatrix)...)
     end
     return ext
 end

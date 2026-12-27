@@ -87,6 +87,10 @@ end
     include("test_constructors.jl")
 end
 
+@testset "Extension types" begin
+    include("test_extension_types.jl")
+end
+
 @testset "Copy-Methods" begin
     include("test_copymethods.jl")
 end

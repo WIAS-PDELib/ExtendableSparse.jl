@@ -28,7 +28,7 @@ end
 function GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}(n, m, p::Integer = 1) where {Tm <: AbstractSparseMatrixExtension, Tv, Ti}
     return GenericMTExtendableSparseMatrixCSC(
         spzeros(Tv, Ti, m, n),
-        [Tm(m, n) for i in 1:p],
+        [_new_extension(Tm, Tv, Ti, m, n) for i in 1:p],
         Ti[1, 2],
         Ti[1, n + 1],
     )
@@ -50,13 +50,20 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.similar(M::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}) where {Tm, Tv, Ti}
+    return similar(M, Tv)
+end
+
+"""
+    $(TYPEDSIGNATURES)
+"""
+function Base.similar(M::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}, ::Type{T}) where {Tm, Tv, Ti, T}
     (m, n) = size(M)
     p = length(M.xmatrices)
-    xmatrices = [Tm(m, n) for i in 1:p]
+    xmatrices = [_new_extension(Tm, T, Ti, m, n) for i in 1:p]
     colparts = M.colparts
     partnodes = M.partnodes
     return GenericMTExtendableSparseMatrixCSC(
-        spzeros(Tv, Ti, m, n),
+        spzeros(T, Ti, m, n),
         xmatrices,
         colparts,
         partnodes
@@ -70,7 +77,7 @@ end
 function reset!(ext::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}, p::Integer) where {Tm, Tv, Ti}
     m, n = size(ext.cscmatrix)
     ext.cscmatrix = spzeros(Tv, Ti, m, n)
-    ext.xmatrices = [Tm(m, n) for i in 1:p]
+    ext.xmatrices = [_new_extension(Tm, Tv, Ti, m, n) for i in 1:p]
     ext.colparts = Ti[1, 2]
     ext.partnodes = Ti[1, n + 1]
     return ext
@@ -91,7 +98,7 @@ function flush!(ext::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}) where {Tm, 
     ext.cscmatrix = Base.sum(ext.xmatrices, ext.cscmatrix)
     np = length(ext.xmatrices)
     (m, n) = size(ext.cscmatrix)
-    ext.xmatrices = [Tm(m, n) for i in 1:np]
+    ext.xmatrices = [_new_extension(Tm, Tv, Ti, m, n) for i in 1:np]
     return ext
 end
 

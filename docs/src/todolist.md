@@ -128,6 +128,10 @@ are accepted when their stored coordinates happen to fit.
 
 ### 5. Preserve requested value/index types in `similar` and generic constructors
 
+**Solved — 2026-12-27.** Shared typed extension construction preserves backend
+identity across ST/MT allocation paths, including type-changing `similar`.
+All three supplied backends are covered by `test/test_extension_types.jl`.
+
 **Correctness · Verified**
 
 Location: `src/genericextendablesparsematrixcsc.jl:22-54`.
@@ -141,10 +145,10 @@ Likewise, constructing
 `GenericExtendableSparseMatrixCSC{SparseMatrixLNK, ComplexF64, Int32}(2, 2)`
 creates a default Float64/Int extension instead of the requested types.
 
-- [ ] Introduce a shared extension-construction/retyping interface that preserves
+- [x] Introduce a shared extension-construction/retyping interface that preserves
       the backend while consistently selecting value and index types.
-- [ ] Use it in constructors, `similar`, reset, and flush allocation paths.
-- [ ] Test inserting and flushing values after a type-changing `similar`, not
+- [x] Use it in constructors, `similar`, reset, and flush allocation paths.
+- [x] Test inserting and flushing values after a type-changing `similar`, not
       just the reported `eltype`.
 
 ### 6. Repair preconditioner-builder defaults and complete the solve interface

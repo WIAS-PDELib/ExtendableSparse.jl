@@ -9,6 +9,7 @@
 - 2026-12-27: Correct MT multiplication dimensions, result types, multiple right-hand sides, and scaled `mul!` (P1 #2).
 - 2026-12-27: Preserve nonsymmetric matrix orientation in point-block conversion and block ILU (P1 #3).
 - 2026-12-27: Preserve explicit matrix dimensions in sums and reject incompatible or empty collections (P1 #4).
+- 2026-12-27: Preserve backend, value, and index types through constructors, `similar`, reset, and flush (P1 #5).
 
 ### Changed
 - Prepare for Julia 1.15: 
