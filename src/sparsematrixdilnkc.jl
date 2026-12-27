@@ -11,6 +11,9 @@ indicating the first column indices, avoiding storage overhead during parallel a
 Via the type alias [`MTExtendableSparseMatrixCSC`](@ref), this extension is used as default for handling
 parallel assembly.
 
+The index type must represent the dimensions, nonzero count, and list slots.
+Capacity exhaustion raises `OverflowError` before changing the logical matrix.
+
 $(TYPEDFIELDS)
 """
 mutable struct SparseMatrixDILNKC{Tv, Ti <: Integer} <: AbstractSparseMatrixExtension{Tv, Ti}
@@ -68,6 +71,7 @@ $(TYPEDSIGNATURES)
 Constructor of empty matrix.
 """
 function SparseMatrixDILNKC{Tv, Ti}(m, n) where {Tv, Ti <: Integer}
+    m, n = _extension_dimensions(Ti, m, n)
     return SparseMatrixDILNKC{Tv, Ti}(m, n, 0, 0, zeros(Ti, 10), Dict{Ti, Ti}(), zeros(Ti, 10), zeros(Tv, 10))
 end
 
@@ -122,9 +126,7 @@ $(TYPEDSIGNATURES)
 Find index in matrix.
 """
 function findindex(lnk::SparseMatrixDILNKC, i, j)
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
+    _check_extension_indices(lnk, i, j)
 
     k = get(lnk.colstart, j, 0)
     if k == 0
@@ -160,33 +162,17 @@ end
 
 Add entry.
 """
-function addentry!(lnk::SparseMatrixDILNKC, i, j, k, k0)
-    # increase number of entries
-    lnk.nentries += 1
-    if length(lnk.nzval) < lnk.nentries
-        newsize = Int(ceil(5.0 * lnk.nentries / 4.0))
-        resize!(lnk.nzval, newsize)
-        resize!(lnk.rowval, newsize)
-        resize!(lnk.colptr, newsize)
-    end
-
+function addentry!(lnk::SparseMatrixDILNKC{Tv, Ti}, i, j, k, k0, value) where {Tv, Ti}
+    column = convert(Ti, j)
+    entry, count = _new_linked_entry!(lnk, value, i)
     if k0 == 0
-        lnk.colstart[j] = lnk.nentries
+        lnk.colstart[column] = entry
+    else
+        lnk.colptr[k0] = entry
     end
-
-    # Append entry if not found
-    lnk.rowval[lnk.nentries] = i
-
-    # Shift the end of the list
-    lnk.colptr[lnk.nentries] = 0
-
-    if k0 > 0
-        lnk.colptr[k0] = lnk.nentries
-    end
-
-    # Update number of nonzero entries
-    lnk.nnz += 1
-    return lnk.nentries
+    lnk.nentries = entry
+    lnk.nnz = count
+    return entry
 end
 
 """
@@ -195,18 +181,13 @@ $(TYPEDSIGNATURES)
 Update value of existing entry, otherwise extend matrix if v is nonzero.
 """
 function Base.setindex!(lnk::SparseMatrixDILNKC, v, i, j)
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
-
     k, k0 = findindex(lnk, i, j)
     if k > 0
         lnk.nzval[k] = v
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = v
+        addentry!(lnk, i, j, k, k0, v)
     end
     return lnk
 end
@@ -225,8 +206,7 @@ function updateindex!(lnk::SparseMatrixDILNKC{Tv, Ti}, op::Op, v, i, j) where {T
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end
@@ -243,8 +223,7 @@ function rawupdateindex!(lnk::SparseMatrixDILNKC{Tv, Ti}, op::Op, v, i, j) where
     if k > 0
         lnk.nzval[k] = op(lnk.nzval[k], v)
     else
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end

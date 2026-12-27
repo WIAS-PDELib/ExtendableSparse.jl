@@ -20,6 +20,11 @@ Via the type aliases [`STExtendableSparseMatrixCSC`](@ref), [`ExtendableSparseMa
 and [`ExtendableSparseMatrix`](@ref) this extension is used as default for handling
 sequential assembly.
 
+The index type must represent the dimensions, nonzero count, and internal list
+slots. Slots include all column heads, even empty ones, so narrow index types may
+run out of slots before reaching their maximum nonzero count. Capacity exhaustion
+raises `OverflowError` before changing the logical matrix.
+
 
 $(TYPEDFIELDS)
 """
@@ -78,6 +83,7 @@ $(TYPEDSIGNATURES)
 Constructor of empty matrix.
 """
 function SparseMatrixLNK{Tv, Ti}(m, n) where {Tv, Ti <: Integer}
+    m, n = _extension_dimensions(Ti, m, n)
     return SparseMatrixLNK{Tv, Ti}(m, n, 0, n, zeros(Ti, n), zeros(Ti, n), zeros(Tv, n))
 end
 
@@ -127,9 +133,7 @@ function SparseMatrixLNK(csc::SparseArrays.SparseMatrixCSC{Tv, Ti}) where {
 end
 
 function findindex(lnk::SparseMatrixLNK{Tv, Ti}, i, j) where {Tv, Ti}
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
+    _check_extension_indices(lnk, i, j)
 
     k::Ti = j
     k0::Ti = j
@@ -157,26 +161,12 @@ function Base.getindex(lnk::SparseMatrixLNK{Tv, Ti}, i, j) where {Tv, Ti}
     end
 end
 
-function addentry!(lnk::SparseMatrixLNK, i, j, k, k0)
-    # increase number of entries
-    lnk.nentries += 1
-    if length(lnk.nzval) < lnk.nentries
-        newsize = Int(ceil(5.0 * lnk.nentries / 4.0))
-        resize!(lnk.nzval, newsize)
-        resize!(lnk.rowval, newsize)
-        resize!(lnk.colptr, newsize)
-    end
-
-    # Append entry if not found
-    lnk.rowval[lnk.nentries] = i
-
-    # Shift the end of the list
-    lnk.colptr[lnk.nentries] = 0
-    lnk.colptr[k0] = lnk.nentries
-
-    # Update number of nonzero entries
-    lnk.nnz += 1
-    return lnk.nentries
+function addentry!(lnk::SparseMatrixLNK, i, j, k, k0, value)
+    entry, count = _new_linked_entry!(lnk, value, i)
+    lnk.colptr[k0] = entry
+    lnk.nentries = entry
+    lnk.nnz = count
+    return entry
 end
 
 """
@@ -185,16 +175,11 @@ $(TYPEDSIGNATURES)
 Update value of existing entry, otherwise extend matrix if v is nonzero.
 """
 function Base.setindex!(lnk::SparseMatrixLNK, v, i, j)
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
+    _check_extension_indices(lnk, i, j)
 
     # Set the first  column entry if it was not yet set.
     if lnk.rowval[j] == 0 && !iszero(v)
-        lnk.rowval[j] = i
-        lnk.nzval[j] = v
-        lnk.nnz += 1
-        return lnk
+        return _set_linked_head!(lnk, v, i, j)
     end
 
     k, k0 = findindex(lnk, i, j)
@@ -203,8 +188,7 @@ function Base.setindex!(lnk::SparseMatrixLNK, v, i, j)
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = v
+        addentry!(lnk, i, j, k, k0, v)
     end
     return lnk
 end
@@ -217,12 +201,10 @@ It assumes that `op(0,0)==0`. If `v` is zero, no new
 entry is created.
 """
 function updateindex!(lnk::SparseMatrixLNK{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(lnk, i, j)
     # Set the first  column entry if it was not yet set.
     if lnk.rowval[j] == 0 && !iszero(v)
-        lnk.rowval[j] = i
-        lnk.nzval[j] = op(lnk.nzval[j], v)
-        lnk.nnz += 1
-        return lnk
+        return _set_linked_head!(lnk, op(zero(Tv), v), i, j)
     end
     k, k0 = findindex(lnk, i, j)
     if k > 0
@@ -230,8 +212,7 @@ function updateindex!(lnk::SparseMatrixLNK{Tv, Ti}, op::Op, v, i, j) where {Tv, 
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end
@@ -244,19 +225,16 @@ It assumes that `op(0,0)==0`. If `v` is zero a new entry
 is created nevertheless.
 """
 function rawupdateindex!(lnk::SparseMatrixLNK{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(lnk, i, j)
     # Set the first  column entry if it was not yet set.
     if lnk.rowval[j] == 0
-        lnk.rowval[j] = i
-        lnk.nzval[j] = op(lnk.nzval[j], v)
-        lnk.nnz += 1
-        return lnk
+        return _set_linked_head!(lnk, op(zero(Tv), v), i, j)
     end
     k, k0 = findindex(lnk, i, j)
     if k > 0
         lnk.nzval[k] = op(lnk.nzval[k], v)
     else
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end

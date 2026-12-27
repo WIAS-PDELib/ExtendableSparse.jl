@@ -111,6 +111,10 @@ end
     include("test_dilnkc_reset.jl")
 end
 
+@testset "Extension safety" begin
+    include("test_extension_safety.jl")
+end
+
 @testset "Assembly" begin
     include("test_assembly.jl")
 end

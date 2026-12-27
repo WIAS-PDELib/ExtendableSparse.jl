@@ -292,6 +292,11 @@ zero matrix rather than a matrix with `(1, 1) == 1`.
 
 ### 11. Check low-level linked-list bounds before mutation and clarify capacity limits
 
+**Solved — 2026-12-27.** All supplied extensions check logical indices. Shared
+linked-list insertion helpers validate counts and convert values before linking
+entries; exhausted narrow-index capacity raises `OverflowError` without changing
+the logical matrix. Regression: `test/test_extension_safety.jl`.
+
 **Correctness · Verified**
 
 Location: `src/sparsematrixlnk.jl:160-178,219-260`;
@@ -307,10 +312,10 @@ Small index types constrain both nonzero counts and internal list slots. In a
 the head slots also consume index space. This is unrelated to allocating ten
 zeros.
 
-- [ ] Check logical row/column bounds before fast paths or dictionary writes.
-- [ ] Check representability/counter capacity before changing list metadata;
+- [x] Check logical row/column bounds before fast paths or dictionary writes.
+- [x] Check representability/counter capacity before changing list metadata;
       document internal-slot limits for narrow index types.
-- [ ] Test failure atomicity, first insertion, zero-sized matrices, and explicit
+- [x] Test failure atomicity, first insertion, zero-sized matrices, and explicit
       Int32/Int8 cases. Do not remove checks speculatively.
 
 ### 12. Make repeated `fdrand!` obey a consistent reset contract

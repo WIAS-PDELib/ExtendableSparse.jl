@@ -27,7 +27,10 @@ mutable struct SparseMatrixDict{Tv, Ti} <: AbstractSparseMatrixExtension{Tv, Ti}
     """
     values::Dict{Pair{Ti, Ti}, Tv}
 
-    SparseMatrixDict{Tv, Ti}(m, n) where {Tv, Ti} = new(m, n, Dict{Pair{Ti, Ti}, Tv}())
+    function SparseMatrixDict{Tv, Ti}(m, n) where {Tv, Ti}
+        m, n = _extension_dimensions(Ti, m, n)
+        return new(m, n, Dict{Pair{Ti, Ti}, Tv}())
+    end
 end
 
 """
@@ -79,6 +82,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.setindex!(m::SparseMatrixDict, v, i, j)
+    _check_extension_indices(m, i, j)
     return m.values[Pair(i, j)] = v
 end
 
@@ -86,6 +90,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function rawupdateindex!(m::SparseMatrixDict{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(m, i, j)
     p = Pair(i, j)
     return m.values[p] = op(get(m.values, p, zero(Tv)), v)
 end
@@ -95,6 +100,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function updateindex!(m::SparseMatrixDict{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(m, i, j)
     p = Pair(i, j)
     v1 = op(get(m.values, p, zero(Tv)), v)
     if haskey(m.values, p) || !iszero(v1)
@@ -107,6 +113,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.getindex(m::SparseMatrixDict{Tv}, i, j) where {Tv}
+    _check_extension_indices(m, i, j)
     return get(m.values, Pair(i, j), zero(Tv))
 end
 
