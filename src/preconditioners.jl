@@ -18,6 +18,14 @@ mutable struct JacobiPreconditioner{Tb, BSize}
     invdiag::Vector{Tb}
 end
 
+function _check_blocksize(A, blocksize)
+    blocksize isa Integer && blocksize > 0 || throw(ArgumentError("blocksize must be a positive integer"))
+    n, m = size(A)
+    n == m || throw(DimensionMismatch("point-block preconditioners require a square matrix"))
+    n % blocksize == 0 || throw(ArgumentError("matrix size $(n) must be divisible by blocksize=$(blocksize)"))
+    return n
+end
+
 """
     JacobiPreconditioner(A; blocksize=1)
 
@@ -25,7 +33,8 @@ Create a Jacobi preconditioner. If `blocksize>1` it is a point block preconditio
 type of `StaticArrays.SMatrix`
 """
 function JacobiPreconditioner(A::AbstractSparseMatrixCSC; blocksize = 1)
-    n = size(A, 1)
+    n = _check_blocksize(A, blocksize)
+    A = sparse(A)
     if blocksize == 1
         Tv = eltype(A)
         invdiag = Array{Tv, 1}(undef, n)
@@ -34,18 +43,19 @@ function JacobiPreconditioner(A::AbstractSparseMatrixCSC; blocksize = 1)
         end
         return JacobiPreconditioner{Tv, blocksize}(invdiag)
     else
-        n % blocksize == 0 || throw(ArgumentError("JacobiPreconditioner: size(A, 1)=$(n) must be divisible by blocksize=$(blocksize)"))
         Tb = SMatrix{blocksize, blocksize, eltype(A), blocksize^2}
         nblock = n ÷ blocksize
         invdiag = Vector{Tb}(undef, nblock)
-        block = zeros(eltype(A), blocksize, blocksize)
         Threads.@threads for iblock in 1:nblock
-            @inbounds for i in 1:blocksize, j in 1:blocksize
-                ii = (iblock - 1) * blocksize + i
-                jj = (iblock - 1) * blocksize + j
-                block[i, j] = A[ii, jj]
-            end
-            invdiag[iblock] = inv(SMatrix{blocksize, blocksize}(block))
+            offset = (iblock - 1) * blocksize
+            block = Tb(
+                ntuple(blocksize^2) do k
+                    i = offset + (k - 1) % blocksize + 1
+                    j = offset + (k - 1) ÷ blocksize + 1
+                    return A[i, j]
+                end
+            )
+            invdiag[iblock] = inv(block)
         end
         return JacobiPreconditioner{Tb, blocksize}(invdiag)
     end
@@ -53,6 +63,8 @@ end
 
 function LinearAlgebra.ldiv!(u::AbstractVector{Tu}, p::JacobiPreconditioner{Tb, BSize}, v::AbstractVector{Tv}) where {Tu, Tv, Tb, BSize}
     n = length(p.invdiag)
+    Base.require_one_based_indexing(u, v)
+    length(u) == length(v) == n * BSize || throw(DimensionMismatch("vectors must match the Jacobi preconditioner size"))
     if BSize == 1
         for i in 1:n
             @inbounds u[i] = p.invdiag[i] * v[i]

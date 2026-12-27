@@ -127,6 +127,10 @@ end
     include("test_block.jl")
 end
 
+@testset "Jacobi" begin
+    include("test_jacobi.jl")
+end
+
 @testset "Product" begin
     include("test_prod.jl")
 end
