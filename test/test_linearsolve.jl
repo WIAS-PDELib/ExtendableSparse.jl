@@ -77,9 +77,9 @@ end
 
 allprecs = [
     AMGCLWrap.AMGPreconBuilder(),
-    AMGCLWrap.AMGPreconBuilder(; blocksize=2),
+    AMGCLWrap.AMGPreconBuilder(; blocksize = 2),
     AMGCLWrap.RLXPreconBuilder(),
-    AMGCLWrap.RLXPreconBuilder(; blocksize=2),
+    AMGCLWrap.RLXPreconBuilder(; blocksize = 2),
     ExtendableSparse.ILUZeroPreconBuilder(),
     ExtendableSparse.ILUZeroPreconBuilder(; blocksize = 2),
     ExtendableSparse.ILUTPreconBuilder(),
@@ -107,18 +107,24 @@ end
 luprecs = [ExtendableSparse.LinearSolvePreconBuilder(factorization) for  factorization in factorizations]
 
 @testset "block preconditioning" begin
-    n = 100
+    n = 20
     blocksize = 4
     A = fdrand(n, n)
     N = n^2
-    partitioning = [i:blocksize:(n^2) for i in 1:blocksize ]
+    partitions = [i:blocksize:N for i in 1:blocksize]
     sol0 = ones(n^2)
     b = A * ones(n^2)
 
     for precs in vcat(allprecs, luprecs)
+        builds = Ref(0)
+        partitioning = A -> begin
+            builds[] += 1
+            return partitions
+        end
         iteration = KrylovJL_CG(precs = BlockPreconBuilder(; precs, partitioning))
         p = LinearProblem(A, b)
-        sol = solve(p, KrylovJL_CG(; precs), abstol = 1.0e-12)
+        sol = solve(p, iteration, abstol = 1.0e-12)
+        @test builds[] > 0
         @test isapprox(sol, sol0, atol = 1.0e-6)
     end
 end

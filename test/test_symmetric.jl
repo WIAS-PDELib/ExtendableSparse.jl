@@ -13,12 +13,7 @@ function test_symm(n, uplo)
     SA = Symmetric(A, uplo)
     Scsc = Symmetric(A.cscmatrix, uplo)
 
-    return if ExtendableSparse.USE_GPL_LIBS
-        #requires SuiteSparse which is not available on non-GPL builds
-        SA \ b ≈ Scsc \ b
-    else
-        true
-    end
+    return SA \ b ≈ Scsc \ b
 end
 
 ##############################################
@@ -30,26 +25,24 @@ function test_hermitian(n, uplo)
     b = rand(n)
     HA = Hermitian(A, uplo)
     Hcsc = Hermitian(A.cscmatrix, uplo)
-    return if ExtendableSparse.USE_GPL_LIBS
-        #requires SuiteSparse which is not available on non-GPL builds
-        HA \ b ≈ Hcsc \ b
-    else
-        true
+    return HA \ b ≈ Hcsc \ b
+end
+
+function test(; gpl = ExtendableSparse.USE_GPL_LIBS)
+    return @testset "Symmetric and Hermitian solver support" begin
+        for n in (3, 30, 300), uplo in (:U, :L)
+            if gpl
+                @test test_symm(n, uplo)
+                @test test_hermitian(n, uplo)
+            else
+                # SuiteSparse solvers are unavailable in non-GPL Julia builds.
+                @test_skip test_symm(n, uplo)
+                @test_skip test_hermitian(n, uplo)
+            end
+        end
     end
 end
 
-@test test_symm(3, :U)
-@test test_symm(3, :L)
-@test test_symm(30, :U)
-@test test_symm(30, :L)
-@test test_symm(300, :U)
-@test test_symm(300, :L)
-
-@test test_hermitian(3, :U)
-@test test_hermitian(3, :L)
-@test test_hermitian(30, :U)
-@test test_hermitian(30, :L)
-@test test_hermitian(300, :U)
-@test test_hermitian(300, :L)
+test()
 
 end

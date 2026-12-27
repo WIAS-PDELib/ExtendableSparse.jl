@@ -57,6 +57,8 @@ end
 @testset "UndocumentedNames" begin
     if isdefined(Docs, :undocumented_names) # >=1.11
         @test isempty(Docs.undocumented_names(ExtendableSparse))
+    else
+        @test_skip isempty(Docs.undocumented_names(ExtendableSparse))
     end
 end
 

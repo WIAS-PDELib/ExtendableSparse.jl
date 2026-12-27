@@ -5,6 +5,7 @@
 - 2026-12-27: Prioritized correctness and performance review in `docs/src/todolist.md`.
 
 ### Fixed
+- 2026-12-27: Exercise real block/update/copy test paths and pin minimum-version and thread-count CI coverage (P2 #13).
 - 2026-12-27: Make `fdrand!` refresh values consistently while retaining sparse structure and partitioning (P2 #12).
 - 2026-12-27: Validate extension indices and reserve linked-list counts/values before committing insertions (P2 #11).
 - 2026-12-27: Insert missing Dirichlet diagonals, validate inputs, and detach shared patterns when needed (P2 #10).

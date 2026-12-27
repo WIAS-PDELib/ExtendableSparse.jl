@@ -16,6 +16,11 @@ using Test
 
 include("femtools.jl")
 
+function permuted_reference(A, grid)
+    invp = invperm(grid[NodePermutation])
+    return sparse(A)[invp, invp]
+end
+
 function test_correctness_build_seq(N, Tm::Type{<:AbstractSparseMatrix}; dim = 3)
     grid = testgrid(N; dim)
     nnodes = num_nodes(grid)
@@ -45,23 +50,27 @@ function test_correctness_update(
     )
     grid = testgrid(N; dim)
     nnodes = num_nodes(grid)
-    A = Tm{Float64, Int}(nnodes, nnodes, 1)
-
-    # Assembele without partitioning
-    # this gives the "base truth" to compare with
-    testassemble_parallel!(A, grid)
-
-    # Save the nonzeros
-    nz = sort(copy(nonzeros(A)))
+    A0 = ExtendableSparseMatrix{Float64, Int}(nnodes, nnodes)
+    testassemble!(A0, grid)
     for np in allnp
-        # Reset the nonzeros, keeping the structure intact
-        nonzeros(A) .= 0
-        # Parallel assembly with np threads
         pgrid = partition(grid, Tp(; npart = np), nodes = true, keep_nodepermutation = true)
-        reset!(A, np)
-        @show num_partitions_per_color(pgrid)
+        @test check_partitioning(pgrid)
+        A = Tm{Float64, Int}(nnodes, nnodes, num_partitions(pgrid))
         testassemble_parallel!(A, pgrid)
-        @test sort(nonzeros(A)) ≈ nz
+        reference = permuted_reference(A0, pgrid)
+        @test sparse(A) ≈ reference
+        C = sparse(A)
+        colptr, rowval = copy(C.colptr), copy(C.rowval)
+        for repeat in 1:2
+            # Exercise existing CSC entries, not a second structural build.
+            nonzeros(A) .= 0
+            testassemble_parallel!(A, pgrid; flush = false)
+            @test nnznew(A) == 0
+            @test sparse(A) === C
+            @test C.colptr == colptr
+            @test C.rowval == rowval
+            @test C ≈ reference
+        end
     end
     return
 end
@@ -84,16 +93,14 @@ function test_correctness_build(
     # Get the "ground truth"
     A0 = ExtendableSparseMatrix{Float64, Int}(nnodes, nnodes)
     testassemble!(A0, grid)
-    nz = sort(copy(nonzeros(A0)))
     for np in allnp
         # Make a new matrix and assemble parallel.
         # this should result in the same nonzeros
         pgrid = partition(grid, Tp(; npart = np), nodes = true, keep_nodepermutation = true)
         A = Tm(nnodes, nnodes, num_partitions(pgrid))
-        @show num_partitions_per_color(pgrid)
         @test check_partitioning(pgrid)
         testassemble_parallel!(A, pgrid)
-        @test sort(nonzeros(A)) ≈ nz
+        @test sparse(A) ≈ permuted_reference(A0, pgrid)
     end
     return
 end
@@ -141,7 +148,6 @@ function speedup_update(
     # Get the "ground truth"
     A0 = ExtendableSparseMatrix{Float64, Int}(nnodes, nnodes)
     testassemble!(A0, grid)
-    nz = copy(nonzeros(A0)) |> sort
     # Get the base timing
     # During setup, set matrix entries to zero while keeping  the structure
     t0 = @belapsed testassemble!($A0, $grid) seconds = 1 setup = (nonzeros($A0) .= 0)
@@ -155,7 +161,7 @@ function speedup_update(
         reset!(A, num_partitions(pgrid))
         testassemble_parallel!(A, pgrid)
         t = @belapsed testassemble_parallel!($A, $pgrid) seconds = 1 setup = (nonzeros($A) .= 0)
-        @assert sort(nonzeros(A)) ≈ nz
+        @assert sparse(A) ≈ permuted_reference(A0, pgrid)
         push!(result, (np, round(t0 / t; digits = 2)))
     end
     return result
@@ -173,11 +179,10 @@ function speedup_build(
     # Get the "ground truth"
     A0 = ExtendableSparseMatrix{Float64, Int}(nnodes, nnodes)
     testassemble!(A0, grid)
-    nz = nonzeros(A0)
+    reference = copy(sparse(A0))
     reset!(A0)
     testassemble!(A0, grid)
-    @assert nonzeros(A0) ≈ (nz)
-    nz = sort(nz)
+    @assert sparse(A0) ≈ reference
 
     # Get the base timing
     # During setup, reset matrix to empty state.
@@ -197,7 +202,7 @@ function speedup_build(
                 num_partitions($pgrid)
             )
         )
-        @assert sort(nonzeros(A)) ≈ nz
+        @assert sparse(A) ≈ permuted_reference(reference, pgrid)
         push!(result, (np, round(t0 / t; digits = 2)))
     end
     return result

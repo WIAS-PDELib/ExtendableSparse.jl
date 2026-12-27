@@ -190,10 +190,10 @@ environment.
 
 ## P2 — correctness and regression coverage
 
-Items **7–12 are solved**. Completion verification: **2,981 full-suite checks
-passed** on Julia 1.14.0-rc2 with 20 threads; the 1,272 focused regressions added
-for these items also passed with one thread. Item 13 and the remaining P2/P3
-work remain open.
+Items **7–13 are solved**. Items 7–12 passed 2,981 full-suite checks and their
+1,272 focused regressions also passed with one thread. Item 13 strengthens the
+suite further; verification details are recorded below. The remaining P2/P3 work
+starts at item 14.
 
 ### 7. Validate partition invariants before parallel work
 
@@ -354,24 +354,37 @@ sparsity pattern even when only a numeric refresh is intended.
 
 ### 13. Close tests that currently exercise the wrong path or no correctness property
 
-**Regression coverage · Inspection**
+**Solved — 2026-12-27.** Block solves use the configured block iteration and assert
+that its builder ran. MT updates retain the existing CSC object/pattern, check
+that no entries are pending before flush, and compare complete matrices in the
+correct node order. Small deterministic copy tests assert values, pending-entry
+inclusion, storage independence, and independent mutations.
+
+CI explicitly includes Julia 1.10 and one/four-thread jobs. Non-GPL solver cases
+and the unavailable pre-1.11 documentation API report skips rather than passes.
+The non-GPL skip branch was checked separately (12 skips, zero passes).
+The full suite passed **4,912 checks** on Julia 1.14.0-rc2 with both one and 20
+threads.
+Julia 1.10 CI jobs are configured, not locally executed.
+
+**Regression coverage · Verified**
 
 Locations: `test/test_linearsolve.jl:109-123`,
 `test/test_parallel.jl:39-65,75-98`, `test/test_copymethods.jl:13-33`,
 `test/alltests.jl`, `.github/workflows/ci.yml`.
 
-- [ ] In the block-preconditioning test, use the constructed block-preconditioned
+- [x] In the block-preconditioning test, use the constructed block-preconditioned
       `iteration`; the actual `solve` currently uses the unwrapped `precs`.
-- [ ] In the MT update test, do not call `reset!` immediately before the purported
+- [x] In the MT update test, do not call `reset!` immediately before the purported
       existing-pattern update: that removes the pattern being tested.
-- [ ] Compare complete matrices after accounting for node permutations, not only
+- [x] Compare complete matrices after accounting for node permutations, not only
       sorted nonzero values, which can hide incorrect coordinate placement.
-- [ ] Test copy equality and independence. The current copy test always returns
+- [x] Test copy equality and independence. The current copy test always returns
       `true` and checks no copy semantics.
-- [ ] Add the regressions above and a one-thread/multithread test matrix. Retain
+- [x] Add the regressions above and a one-thread/multithread test matrix. Retain
       testing of the actual minimum supported Julia version (1.10), rather than
       relying exclusively on the moving `lts` label.
-- [ ] Report genuine unsupported cases with `@test_skip`, not passing `true`.
+- [x] Report genuine unsupported cases with `@test_skip`, not passing `true`.
 
 ## P2 — performance improvements
 
