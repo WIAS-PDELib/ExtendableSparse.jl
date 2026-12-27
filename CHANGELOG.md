@@ -1,4 +1,9 @@
 # Changelog
+## Unreleased
+- Prepare for Julia 1.15: 
+  - Disable ambiguous methods due on new 1.15 methods for AbstractSparse for 1.15
+  - On 1.15, test backslash with multifloats and duals
+
 ## [2.5.0] - 2026-07-14
 - Add constructor for GenericExtendablSparseMatrixCSC from SparseMatrixCSC data
 
