@@ -107,6 +107,10 @@ end
     include("test_dictionary_extension.jl")
 end
 
+@testset "DILNKC reset" begin
+    include("test_dilnkc_reset.jl")
+end
+
 @testset "Assembly" begin
     include("test_assembly.jl")
 end

@@ -68,7 +68,7 @@ $(TYPEDSIGNATURES)
 Constructor of empty matrix.
 """
 function SparseMatrixDILNKC{Tv, Ti}(m, n) where {Tv, Ti <: Integer}
-    return SparseMatrixDILNKC{Tv, Ti}(m, n, 0, 0, zeros(Ti, 10), Dict{Ti, Ti}(), zeros(Ti, 10), zeros(Ti, 10))
+    return SparseMatrixDILNKC{Tv, Ti}(m, n, 0, 0, zeros(Ti, 10), Dict{Ti, Ti}(), zeros(Ti, 10), zeros(Tv, 10))
 end
 
 """
@@ -452,9 +452,9 @@ function reset!(m::SparseMatrixDILNKC{Tv, Ti}) where {Tv, Ti}
     m.nnz = 0
     m.nentries = 0
     m.colptr = zeros(Ti, 10)
-    m.colstart::Dict{Ti, Ti}
+    empty!(m.colstart)
     m.rowval = zeros(Ti, 10)
-    m.nzval = zeros(Ti, 10)
+    m.nzval = zeros(Tv, 10)
     return m
 end
 
@@ -466,12 +466,11 @@ Constructor from SparseMatrixDILNKC.
 
 """
 function SparseArrays.SparseMatrixCSC(lnk::SparseMatrixDILNKC)::SparseMatrixCSC
-    csc = spzeros(lnk.m, lnk.n)
-    return lnk + csc
+    return sparse(lnk)
 end
 
-function SparseArrays.sparse(lnk::SparseMatrixDILNKC)
-    return lnk + spzeros(lnk.m, lnk.n)
+function SparseArrays.sparse(lnk::SparseMatrixDILNKC{Tv, Ti}) where {Tv, Ti}
+    return lnk + spzeros(Tv, Ti, lnk.m, lnk.n)
 end
 
 function Base.copy(S::SparseMatrixDILNKC)

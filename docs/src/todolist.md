@@ -243,6 +243,10 @@ inputs give wrong values; rectangular inputs can fail bounds validation.
 
 ### 9. Repair DILNKC reset and typed conversion
 
+**Solved — 2026-12-27.** Reset clears column heads and initializes values with
+their value type; both CSC conversions use matching value/index types.
+Regression: `test/test_dilnkc_reset.jl`, including matrix-valued entries.
+
 **Correctness · Verified**
 
 Location: `src/sparsematrixdilnkc.jl:70-72,451-475`.
@@ -257,11 +261,11 @@ Standalone `sparse`/`SparseMatrixCSC` conversion creates a Float64/Int CSC opera
 with `spzeros(m, n)`, but the active merge method requires matching value/index
 types. Conversion of a `SparseMatrixDILNKC{Float32, Int}` already fails.
 
-- [ ] Clear `colstart` and consistently initialize value storage with `Tv`.
-- [ ] Create empty CSC storage with the extension's value/index types.
-- [ ] Test reset–reinsert–lookup–conversion cycles, including more than ten
+- [x] Clear `colstart` and consistently initialize value storage with `Tv`.
+- [x] Create empty CSC storage with the extension's value/index types.
+- [x] Test reset–reinsert–lookup–conversion cycles, including more than ten
       original entries and nondefault numeric/index types.
-- [ ] Fix reset before reusing extension objects as a performance optimization.
+- [x] Fix reset before reusing extension objects as a performance optimization.
 
 ### 10. Handle missing diagonal entries in Dirichlet elimination
 
