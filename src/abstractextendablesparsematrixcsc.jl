@@ -1,8 +1,10 @@
 """
     abstract type AbstractExtendableSparseMatrixCSC{Tv, Ti} <: AbstractSparseMatrixCSC{Tv, Ti} end
 
-Abstract super type for extendable CSC matrices. It implements what is being discussed
-as the "AbstractSparseMatrixCSC interfacee"
+Abstract super type for extendable CSC matrices. It implements the
+`AbstractSparseMatrixCSC` interface, including its storage accessors
+`getcolptr`, `getrowval`, and `getnzval`. The legacy `rowvals` and `nonzeros`
+accessors are kept as compatibility aliases.
 
 Subtypes must implement:
 - `SparseArrays.sparse`:  flush+return SparseMatrixCSC
@@ -53,11 +55,11 @@ end
 SparseArrays.nnz(ext::AbstractExtendableSparseMatrixCSC) = nnz(sparse(ext))
 
 """
-    SparseArrays.nonzeros(ext::AbstractExtendableSparseMatrixCSC) = nonzeros(sparse(ext))
+    SparseArrays.getnzval(ext::AbstractExtendableSparseMatrixCSC)
 
-[`flush!`](@ref) and return nonzeros in ext.cscmatrix.
+[`flush!`](@ref) and return raw nonzero values in ext.cscmatrix.
 """
-SparseArrays.nonzeros(ext::AbstractExtendableSparseMatrixCSC) = nonzeros(sparse(ext))
+SparseArrays.getnzval(ext::AbstractExtendableSparseMatrixCSC) = getnzval(sparse(ext))
 
 """
 $(TYPEDSIGNATURES)
@@ -76,11 +78,11 @@ Base.size(ext::AbstractExtendableSparseMatrixCSC) = size(ext.cscmatrix)
 
 
 """
-    SparseArrays.rowvals(ext::AbstractExtendableSparseMatrixCSC)
+    SparseArrays.getrowval(ext::AbstractExtendableSparseMatrixCSC)
 
-[`flush!`](@ref) and return rowvals in ext.cscmatrix.
+[`flush!`](@ref) and return raw row indices in ext.cscmatrix.
 """
-SparseArrays.rowvals(ext::AbstractExtendableSparseMatrixCSC) = rowvals(sparse(ext))
+SparseArrays.getrowval(ext::AbstractExtendableSparseMatrixCSC) = getrowval(sparse(ext))
 
 
 """
@@ -94,9 +96,14 @@ SparseArrays.findnz(ext::AbstractExtendableSparseMatrixCSC) = findnz(sparse(ext)
 """
     SparseArrays.getcolptr(ext::AbstractExtendableSparseMatrixCSC)
 
-[`flush!`](@ref) and return colptr of  in ext.cscmatrix.
+[`flush!`](@ref) and return colptr in ext.cscmatrix.
 """
 SparseArrays.getcolptr(ext::AbstractExtendableSparseMatrixCSC) = getcolptr(sparse(ext))
+
+# Compatibility aliases for code (including SparseArrays internals and Julia < 1.14)
+# that still accesses these CSC storage vectors through the legacy names.
+SparseArrays.rowvals(ext::AbstractExtendableSparseMatrixCSC) = getrowval(ext)
+SparseArrays.nonzeros(ext::AbstractExtendableSparseMatrixCSC) = getnzval(ext)
 
 
 """
@@ -387,6 +394,8 @@ end
 
 function _sum(M, ::Type{Tv}, ::Type{Ti}, m, n) where {Tv, Ti}
     l = sum(nnz, M)
+    # Julia 1.10's sparse! fails for m == 0 even when the input is empty.
+    l == 0 && return spzeros(Tv, Ti, m, n)
     I = Vector{Ti}(undef, l)
     J = Vector{Ti}(undef, l)
     V = Vector{Tv}(undef, l)

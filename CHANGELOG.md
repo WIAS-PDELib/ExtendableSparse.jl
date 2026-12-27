@@ -5,6 +5,9 @@
 - 2026-12-27: Prioritized correctness and performance review in `docs/src/todolist.md`.
 
 ### Fixed
+- 2026-12-28: Handle empty and zero-dimension matrices in `sum` on Julia 1.10.
+- 2026-12-28: Resolve Julia 1.10 `mul!` ambiguities with Diagonal/Triangular right-hand factors.
+- 2026-12-28: Skip the unsupported Float32 `SparseMatrixCSC` backslash case on Julia 1.10.
 - 2026-12-27: Exercise real block/update/copy test paths and pin minimum-version and thread-count CI coverage (P2 #13).
 - 2026-12-27: Make `fdrand!` refresh values consistently while retaining sparse structure and partitioning (P2 #12).
 - 2026-12-27: Validate extension indices and reserve linked-list counts/values before committing insertions (P2 #11).
@@ -20,6 +23,7 @@
 - 2026-12-27: Repair default preconditioner builders and two-argument LinearSolve preconditioner application (P1 #6).
 
 ### Changed
+- 2026-12-27: Migrate `AbstractExtendableSparseMatrixCSC` to the `getrowval`/`getnzval`/`getcolptr` storage accessor interface; keep `rowvals`/`nonzeros` as compatibility aliases.
 - Prepare for Julia 1.15: 
   - Disable ambiguous methods due on new 1.15 methods for AbstractSparse for 1.15
   - On 1.15, test backslash with multifloats and duals

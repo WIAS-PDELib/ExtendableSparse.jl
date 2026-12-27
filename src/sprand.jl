@@ -52,7 +52,7 @@ _fdrand_update!(A::Union{SparseMatrixCSC, AbstractExtendableSparseMatrixCSC, Abs
 _zero_fdrand!(A::AbstractMatrix) = fill!(A, zero(eltype(A)))
 
 function _zero_fdrand!(A::Union{SparseMatrixCSC, AbstractExtendableSparseMatrixCSC})
-    fill!(nonzeros(A), zero(eltype(A)))
+    fill!(getnzval(A), zero(eltype(A)))
     return A
 end
 

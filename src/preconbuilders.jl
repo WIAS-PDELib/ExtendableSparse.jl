@@ -31,7 +31,7 @@ Base.@kwdef mutable struct ILUZeroPreconBuilder
 end
 
 function (b::ILUZeroPreconBuilder)(A0, p)
-    A = SparseMatrixCSC(size(A0)..., getcolptr(A0), rowvals(A0), nonzeros(A0))
+    A = SparseMatrixCSC(size(A0)..., getcolptr(A0), getrowval(A0), getnzval(A0))
     return if b.blocksize == 1
         (ILUZero.ilu0(A), LinearAlgebra.I)
     else

@@ -27,7 +27,11 @@ function test_bslash(Tv, Tm = ExtendableSparseMatrix)
 end
 
 for Tm in (ExtendableSparseMatrix, SparseMatrixCSC)
-    test_bslash(Float32, Tm)
+    # Julia 1.10's SparseArrays cannot solve Float32 SparseMatrixCSC systems
+    # through the Hermitian path.
+    if !(Tm == SparseMatrixCSC && VERSION < v"1.11.0")
+        test_bslash(Float32, Tm)
+    end
     test_bslash(Float64, Tm)
     @static if VERSION ≥ v"1.15.0-DEV.0"
         test_bslash(Float64x1, Tm)

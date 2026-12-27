@@ -63,7 +63,7 @@ function test_correctness_update(
         colptr, rowval = copy(C.colptr), copy(C.rowval)
         for repeat in 1:2
             # Exercise existing CSC entries, not a second structural build.
-            nonzeros(A) .= 0
+            SparseArrays.getnzval(A) .= 0
             testassemble_parallel!(A, pgrid; flush = false)
             @test nnznew(A) == 0
             @test sparse(A) === C
@@ -150,7 +150,7 @@ function speedup_update(
     testassemble!(A0, grid)
     # Get the base timing
     # During setup, set matrix entries to zero while keeping  the structure
-    t0 = @belapsed testassemble!($A0, $grid) seconds = 1 setup = (nonzeros($A0) .= 0)
+    t0 = @belapsed testassemble!($A0, $grid) seconds = 1 setup = (SparseArrays.getnzval($A0) .= 0)
     result = []
     A = Tm(nnodes, nnodes, 1)
     for np in allnp
@@ -160,7 +160,7 @@ function speedup_update(
         @show num_partitions_per_color(pgrid)
         reset!(A, num_partitions(pgrid))
         testassemble_parallel!(A, pgrid)
-        t = @belapsed testassemble_parallel!($A, $pgrid) seconds = 1 setup = (nonzeros($A) .= 0)
+        t = @belapsed testassemble_parallel!($A, $pgrid) seconds = 1 setup = (SparseArrays.getnzval($A) .= 0)
         @assert sparse(A) ≈ permuted_reference(A0, pgrid)
         push!(result, (np, round(t0 / t; digits = 2)))
     end

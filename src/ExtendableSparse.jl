@@ -9,7 +9,7 @@ using DocStringExtensions: DocStringExtensions, SIGNATURES, TYPEDEF, TYPEDFIELDS
 using ILUZero: ILUZero
 using LinearAlgebra: LinearAlgebra, Diagonal, Hermitian, Symmetric, Tridiagonal, mul!, ldiv!
 using SparseArrays: SparseArrays, AbstractSparseMatrix, AbstractSparseMatrixCSC, SparseMatrixCSC, indtype
-using SparseArrays: dropzeros!, findnz, nzrange, sparse, spzeros, rowvals, getcolptr, nonzeros, nnz
+using SparseArrays: dropzeros!, findnz, nzrange, sparse, spzeros, rowvals, getcolptr, getrowval, getnzval, nonzeros, nnz
 using Sparspak: sparspaklu
 using SciMLPublic: @public
 using StaticArrays: StaticArrays, SMatrix, SVector

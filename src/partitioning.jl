@@ -13,7 +13,7 @@ end
 
 function _check_partition_rows(A, colparts, partnodes)
     owners = zeros(Int, size(A, 1))
-    rows = rowvals(A)
+    rows = getrowval(A)
     for color in 1:(length(colparts) - 1)
         fill!(owners, 0)
         for part in colparts[color]:(colparts[color + 1] - 1)

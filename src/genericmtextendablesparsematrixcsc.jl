@@ -248,6 +248,14 @@ function LinearAlgebra.mul!(r::SparseArrays.AbstractSparseMatrixCSC, ext::Generi
     return mul!(r, sparse(ext), x, α, β)
 end
 
+function LinearAlgebra.mul!(r::AbstractMatrix, ext::GenericMTExtendableSparseMatrixCSC, x::Union{LinearAlgebra.Bidiagonal, LinearAlgebra.Diagonal, LinearAlgebra.SymTridiagonal, LinearAlgebra.Tridiagonal}, α::Number, β::Number)
+    return mul!(r, sparse(ext), x, α, β)
+end
+
+function LinearAlgebra.mul!(r::AbstractMatrix, ext::GenericMTExtendableSparseMatrixCSC, x::LinearAlgebra.AbstractTriangular, α::Number, β::Number)
+    return mul!(r, sparse(ext), x, α, β)
+end
+
 function LinearAlgebra.mul!(r::AbstractVector, ext::GenericMTExtendableSparseMatrixCSC, x::AbstractVector)
     return mul!(r, ext, x, true, false)
 end
@@ -261,8 +269,8 @@ function LinearAlgebra.mul!(r::AbstractVector, ext::GenericMTExtendableSparseMat
     A = ext.cscmatrix
     colparts = ext.colparts
     partnodes = ext.partnodes
-    rows = SparseArrays.rowvals(A)
-    vals = nonzeros(A)
+    rows = getrowval(A)
+    vals = getnzval(A)
     if iszero(β)
         fill!(r, zero(eltype(r)))
     elseif !isone(β)

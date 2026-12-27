@@ -30,7 +30,7 @@ function test_ls2(T, k, l, m; linsolver = SparspakFactorization())
     p = LinearProblem(A, b)
     cache = init(p, linsolver)
     x0 = copy(solve!(cache))
-    nonzeros(A) .-= 1.0e-4
+    SparseArrays.getnzval(A) .-= 1.0e-4
     for i in 1:(k * l * m)
         A[i, i] += 1.0e-4
     end

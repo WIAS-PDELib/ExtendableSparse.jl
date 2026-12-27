@@ -26,6 +26,8 @@ end
             ignore = (
                 :AbstractSparseMatrixCSC,
                 :getcolptr,
+                :getrowval,
+                :getnzval,
                 :indtype,
             )
         ) === nothing
@@ -38,6 +40,8 @@ end
             :AbstractSparseMatrixCSC,
             :AbstractTriangular,
             :getcolptr,
+            :getrowval,
+            :getnzval,
             :Forward,
             :USE_GPL_LIBS,
             :_checkbuffers,
@@ -45,6 +49,7 @@ end
             :sparse!,
             :indtype,
             :AbstractFactorization,
+            :require_one_based_indexing,
         )
     ) === nothing
     @test ExplicitImports.check_no_self_qualified_accesses(ExtendableSparse) === nothing
@@ -91,6 +96,10 @@ end
 
 @testset "Constructors" begin
     include("test_constructors.jl")
+end
+
+@testset "Storage accessors" begin
+    include("test_storage_accessors.jl")
 end
 
 @testset "Extension types" begin
