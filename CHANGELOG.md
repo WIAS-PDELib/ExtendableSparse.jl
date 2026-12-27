@@ -6,6 +6,7 @@
 - 2026-12-27: Prioritized correctness and performance review in `docs/src/todolist.md`.
 
 ### Fixed
+- 2026-12-28: Remove unconditional `@time` output from production matrix summation (P2 #14).
 - 2026-12-28: Handle empty and zero-dimension matrices in `sum` on Julia 1.10.
 - 2026-12-28: Resolve Julia 1.10 `mul!` ambiguities with Diagonal/Triangular right-hand factors.
 - 2026-12-28: Skip the unsupported Float32 `SparseMatrixCSC` backslash case on Julia 1.10.

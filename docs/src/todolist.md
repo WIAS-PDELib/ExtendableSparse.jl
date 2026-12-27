@@ -58,12 +58,14 @@ thresholds.
   cheap factors by ~1.4–2× and greatly reduce allocations; for block Jacobi
   `BSize=4`, nested threading in `JacobiPreconditioner` dominates the measured
   cost.
-- **Item 14 is a trivial immediate fix** with little runtime impact compared to
-  its user-visible unwanted timing output.
+- **Item 14 is now fixed** (2026-12-28). It was a trivial immediate cleanup
+  with little runtime impact compared to its user-visible unwanted timing
+  output.
 - **Items 20–23 have no direct production performance gain.** Item 20 is an
   experimental API correctness issue; item 22 should precede item 19 tuning.
 
-Recommended priority order: **14, 18, 15, 16, 19, 17, 20, 21–23**.
+Recommended remaining priority order: **18, 15, 16, 19, 17, 20, 21–23**
+(item 14 was done first).
 
 ## P1 — solved
 
@@ -420,18 +422,19 @@ Locations: `test/test_linearsolve.jl:109-123`,
 
 ## P2 — performance improvements
 
+Item **14 is solved**. Items 15–18 remain open.
+
 ### 14. Remove unconditional timing from production summation
+
+**Solved — 2026-12-28.** Removed the production `@time` from `_sum`; summation is
+now silent, with timing left to benchmarks. Regression: `test/test_sum.jl`.
 
 **Performance and output behavior · Verified**
 
-Location: `src/abstractextendablesparsematrixcsc.jl:389`.
+Location: `src/abstractextendablesparsematrixcsc.jl:404`.
 
-Every `_sum` runs an `@time` loop and prints timing output. Remove the macro from
-library code and keep timing in a separate benchmark workload. This is a small,
-well-supported fix; the size-preservation correction in item 4 is more important.
-
-**Priority remark — 2026-12-28:** trivial one-line cleanup; do it immediately
-despite its limited runtime impact.
+Every `_sum` ran an `@time` loop and printed timing output. The macro has been
+removed from library code; timing belongs in a separate benchmark workload.
 
 ### 15. Make a clean MT flush cheap and reuse extension capacity
 
@@ -644,7 +647,7 @@ Numbers below refer to `quarry/suggestions.md`, not to the new ranking.
 
 | Older items | Assessment |
 | --- | --- |
-| 1 | Confirmed: production `@time` remains; see item 14. |
+| 1 | Confirmed and fixed: production `@time` removed from `_sum`; see item 14. |
 | 2–4 | Benchmark candidates, not proven improvements. Bounds-check removal needs the correctness work first; see items 11, 18–19. |
 | 5 | The unused direct-merge code remains unfinished. Test/benchmark before enabling it, or remove it in a separate cleanup; see item 19. |
 | 6 | Not a defect by itself. DILNKC returns `(0, 0)` for a missing column because no list head exists; LNK has preallocated heads. Both return the last link for a missing row in an existing list. |
@@ -658,7 +661,7 @@ Numbers below refer to `quarry/suggestions.md`, not to the new ranking.
 | 16 | Confirmed by rectangular construction; see item 20. |
 | 17 | The method-table pollution concern is valid, but wrapping the definitions in a module, `let`, or `@eval` does not fix it; see item 22. |
 | 18–20 | Retained with corrections: use real correctness assertions, explicit skips, and separate benchmarks, not flaky mandatory timing assertions; see items 13 and 22. |
-| 21–22 | No type-instability evidence was supplied. Missing return annotations do not prove instability. Use inference/allocation measurements; do not add annotations as a speculative cure. The real `_sum` problems are items 4 and 14. |
+| 21–22 | No type-instability evidence was supplied. Missing return annotations do not prove instability. Use inference/allocation measurements; do not add annotations as a speculative cure. The real `_sum` problems (items 4 and 14) are fixed. |
 | 23 | The interface needs clarification, but extensions do not automatically require every method required by wrappers; see item 21. |
 | 24 | The old description is misleading: `mark_dirichlet` does not mutate its input, and `eliminate_dirichlet!` already documents mutation. The actual missing-diagonal defect is item 10. |
 | 25 | The two `pointblock` definitions are ordinary dispatch overloads, not an overriding-definition bug. The real numerical defect is item 3. |

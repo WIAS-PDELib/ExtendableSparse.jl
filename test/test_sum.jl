@@ -39,6 +39,16 @@ function test()
         @test size(S) == (4, 5)
         @test nnz(S) == 1
         @test iszero(S[2, 3])
+        A = ExtendableSparseMatrix(4, 5)
+        A[1, 1] = 2.0
+        pipe = Pipe()
+        S = redirect_stdout(pipe) do
+            sum([A, A])
+        end
+        close(pipe.in)
+        @test isempty(read(pipe, String))
+        close(pipe)
+        @test S == sparse([1], [1], [4.0], 4, 5)
         @test_throws DimensionMismatch sum([A, ExtendableSparseMatrix(5, 5)])
         @test_throws DimensionMismatch sum([A, ExtendableSparseMatrix(4, 6)])
         @test_throws ArgumentError sum(ExtendableSparseMatrix{Float64, Int}[])

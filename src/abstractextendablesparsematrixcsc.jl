@@ -401,7 +401,7 @@ function _sum(M, ::Type{Tv}, ::Type{Ti}, m, n) where {Tv, Ti}
     V = Vector{Tv}(undef, l)
 
     i = 1
-    @time for A in M
+    for A in M
         (; colptr, nzval, rowval) = sparse(A)
         for icsc in 1:(length(colptr) - 1)
             for j in colptr[icsc]:(colptr[icsc + 1] - 1)
