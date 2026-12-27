@@ -3,6 +3,7 @@ using Test
 using ExtendableSparse
 using ExtendableSparse: BlockPreconditioner, JacobiPreconditioner
 using ILUZero
+using AMGCLWrap
 using IterativeSolvers
 using LinearAlgebra
 using Sparspak
@@ -30,6 +31,9 @@ function main(; n = 100, blocksize = 4)
     @test sol ≈ sol0
 
     sol, hist = cg(A, b, Pl = BlockPreconditioner(A; partitioning, factorizations = sparspaklu), log = true)
+    @test sol ≈ sol0
+
+    sol, hist = cg(A, b, Pl = AMGPrecon(A; blocksize), log = true)
     @test sol ≈ sol0
 
     partitioning = [i:(i + blocksize - 1) for i in 1:blocksize:N]

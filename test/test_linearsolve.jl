@@ -77,8 +77,9 @@ end
 
 allprecs = [
     AMGCLWrap.AMGPreconBuilder(),
-    AMGCLWrap.AMGPreconBuilder(),
+    AMGCLWrap.AMGPreconBuilder(; blocksize=2),
     AMGCLWrap.RLXPreconBuilder(),
+    AMGCLWrap.RLXPreconBuilder(; blocksize=2),
     ExtendableSparse.ILUZeroPreconBuilder(),
     ExtendableSparse.ILUZeroPreconBuilder(; blocksize = 2),
     ExtendableSparse.ILUTPreconBuilder(),
