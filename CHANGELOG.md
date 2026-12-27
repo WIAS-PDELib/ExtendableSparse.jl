@@ -25,6 +25,7 @@
 - 2026-12-27: Repair default preconditioner builders and two-argument LinearSolve preconditioner application (P1 #6).
 
 ### Changed
+- 2026-12-28: Explicitly configure code coverage processing for `src` and `ext`, and add a Codecov badge to the README.
 - 2026-12-27: Migrate `AbstractExtendableSparseMatrixCSC` to the `getrowval`/`getnzval`/`getcolptr` storage accessor interface; keep `rowvals`/`nonzeros` as compatibility aliases.
 - Prepare for Julia 1.15: 
   - Disable ambiguous methods due on new 1.15 methods for AbstractSparse for 1.15
