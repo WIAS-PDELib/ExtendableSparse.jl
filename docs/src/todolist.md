@@ -33,6 +33,38 @@ P1 completion checks: **1,709 full-suite checks passed** on Julia 1.14.0-rc2 wit
 20 threads. Focused regressions for items 1–5 also passed with one thread, and
 default-builder construction was checked without loading LinearSolve.
 
+## Remaining-backlog assessment — 2026-12-28
+
+The remaining unsolved items were reassessed with source inspection and warmed
+microbenchmarks in a 20-thread Julia 1.14.0-rc2 session. The timing and
+allocation observations below are relative measurements, not portable
+thresholds.
+
+- **Item 18 has the largest proven performance gain.** A linear bulk CSC loader
+  was 2.3–4× faster on standard `fdrand` matrices (allocations ~4× lower),
+  6–58× faster for regular columns with 4–256 entries, and >1000× faster for a
+  single 5000-entry column. This removes the quadratic per-column lookup in
+  both LNK and DILNKC constructors.
+- **Item 16 gives the largest per-iteration solver gain.** Reusing two work
+  vectors removed 24–240 KB of allocations per application and improved the
+  isolated kernel by ~2–4× for 1k–10k vectors.
+- **Item 15 is the best low-effort hot-path win.** Returning immediately from a
+  clean MT flush removes 12 KB of allocations per clean `p=20` flush and about
+  60% of a clean matvec's allocations, with ~4% of its measured runtime.
+- **Item 19 has the largest unmeasured broad upside.** Enabling a correct direct
+  DILNKC merge has ~2.4–3.2× flush-time potential based on comparison with the
+  existing ST direct merge; sort and lookup tuning still need profiling.
+- **Item 17 is useful but moderate.** Avoiding partition copies can improve
+  cheap factors by ~1.4–2× and greatly reduce allocations; for block Jacobi
+  `BSize=4`, nested threading in `JacobiPreconditioner` dominates the measured
+  cost.
+- **Item 14 is a trivial immediate fix** with little runtime impact compared to
+  its user-visible unwanted timing output.
+- **Items 20–23 have no direct production performance gain.** Item 20 is an
+  experimental API correctness issue; item 22 should precede item 19 tuning.
+
+Recommended priority order: **14, 18, 15, 16, 19, 17, 20, 21–23**.
+
 ## P1 — solved
 
 ### 1. Remove the shared scratch matrix from threaded block Jacobi construction
@@ -398,6 +430,9 @@ Every `_sum` runs an `@time` loop and prints timing output. Remove the macro fro
 library code and keep timing in a separate benchmark workload. This is a small,
 well-supported fix; the size-preservation correction in item 4 is more important.
 
+**Priority remark — 2026-12-28:** trivial one-line cleanup; do it immediately
+despite its limited runtime impact.
+
 ### 15. Make a clean MT flush cheap and reuse extension capacity
 
 **Performance · Allocation behavior verified; optimization needs benchmarking**
@@ -416,6 +451,11 @@ the ST clean flush allocated zero.
 - [ ] Measure allocations and repeated matvec time at several partition counts,
       with no pending entries and with intermittent structural additions.
 
+**2026-12-28 benchmark:** with 20 partitions, a clean `flush!` allocated
+**12,064 bytes** and took ~1.7 µs; a clean `mul!` allocated **19,442 bytes** and
+took ~37–42 µs. Thus the clean flush accounts for ~4% of matvec time and about
+60% of its allocations; the immediate-return guard is the high-value first step.
+
 ### 16. Reuse product-preconditioner work vectors
 
 **Performance · Allocation behavior verified; optimization needs benchmarking**
@@ -432,6 +472,12 @@ Jacobi factors allocated **24,216 bytes**.
 - [ ] Keep workspace ownership explicit so sharing a preconditioner across tasks
       does not introduce a new race.
 - [ ] Track allocations and end-to-end Krylov solve time, not just kernel time.
+
+**2026-12-28 benchmark:** for 1k–10k vectors, current application allocated
+**24–240 KB** and took roughly **4–40 µs**; a two-workspace reuse prototype
+allocated ~0 bytes and took roughly **1.8–21 µs**, an isolated **~2–4×**
+improvement. This kernel runs every Krylov iteration, so end-to-end gains are
+worth measuring carefully.
 
 ### 17. Reduce copying and dynamic dispatch in block-preconditioner application
 
@@ -451,6 +497,12 @@ add dynamic dispatch in a repeated solver operation.
 - [ ] Measure contiguous and interleaved partitions, homogeneous and mixed
       factors, and small/large blocks. Include task-scheduling overhead.
 
+**2026-12-28 benchmark:** with cheap `Diagonal` factors, current block
+application allocated **89–170 KB** and took ~29–46 µs, compared with ~7 KB and
+~23 µs for pre-sliced direct application (**~1.4–2×**). For block Jacobi with
+`BSize=4`, nested `Threads.@threads` in `JacobiPreconditioner` dominated the
+measured cost, leaving only ~10–20% attributable to copying/dispatch.
+
 ### 18. Avoid quadratic CSC-to-linked-list construction
 
 **Performance · Inspection; benchmark required**
@@ -467,6 +519,14 @@ quadratic lookup work even though its complete structure is already known.
 - [ ] Decide/test how explicit stored zeros are preserved.
 - [ ] Benchmark long/skewed columns as well as short FEM-like columns; retain the
       incremental insertion path for ordinary assembly.
+
+**2026-12-28 benchmark:** a linear bulk-loader prototype matched the existing
+constructors numerically and reduced `fdrand` CSC conversion from **0.75 ms to
+0.33 ms** (2.3×, allocations 4.60 MB → 1.20 MB) for a `100 × 100` 2D grid and
+from **0.706 ms to 0.175 ms** (4×, allocations 5.39 MB → 1.29 MB) for a
+`20 × 20 × 20` 3D grid. On synthetic columns, `k=4, 16, 64, 256` entries per
+column improved by **5.9×, 5.8×, 15×, and 58×**; a single 5000-entry column
+improved from **19.7 ms to 17.9 µs** (>1000×). DILNKC showed similar scaling.
 
 ## P3 — benchmark candidates and interface cleanup
 
@@ -490,6 +550,13 @@ Locations: `src/sparsematrixlnk.jl:129-144,294-386`,
       invalidation rule for flush, reset, insertion, and `dropzeros!`.
 - [ ] Add narrowly scoped `@inbounds` only after index/list invariants are checked
       and tests establish safety; measure the gain.
+
+**2026-12-28 benchmark:** on identical patterns, the existing ST direct merge
+`lnk + csc` took **0.44 ms / 1.67 MB** for a `100 × 100` 2D grid and
+**0.37 ms / 1.78 MB** for a `20 × 20 × 20` 3D grid. The DILNKC COO `sum` path
+took **1.04 ms / 4.14 MB** and **1.18 ms / 4.43 MB**, respectively. A correct
+direct DILNKC merge therefore has roughly **2.4–3.2×** flush-time and **~2.5×**
+allocation potential before sort/lookup tuning.
 
 ### 20. Complete or explicitly limit the experimental MT matrix API
 

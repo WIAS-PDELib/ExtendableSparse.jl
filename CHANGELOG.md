@@ -2,6 +2,7 @@
 ## Unreleased
 
 ### Added
+- 2026-12-28: Record benchmark measurements and priority assessment for the remaining backlog in `docs/src/todolist.md`.
 - 2026-12-27: Prioritized correctness and performance review in `docs/src/todolist.md`.
 
 ### Fixed
