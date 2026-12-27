@@ -53,6 +53,10 @@ incorrect inverse blocks** in one run.
 
 ### 2. Make multithreaded multiplication dimension-safe and correct for its advertised inputs
 
+**Solved — 2026-12-27.** Vector multiplication checks dimensions, promotes output
+storage, and supports scaled `mul!`; matrix right-hand sides use the CSC kernels.
+Regression: `test/test_mt_multiplication.jl`.
+
 **Correctness and safety · Verified; unsafe-access risk from inspection**
 
 Location: `src/genericmtextendablesparsematrixcsc.jl:204-230`.
@@ -68,12 +72,12 @@ The allocating `*` method also uses `similar(x)`, giving the input's length and
 element type rather than the result's. Multiplying a floating-point matrix by an
 integer vector can therefore raise `InexactError`.
 
-- [ ] Check input/output axes and dimensions before mutating the output.
-- [ ] Separate vector and matrix methods. Implement all right-hand sides, or
+- [x] Check input/output axes and dimensions before mutating the output.
+- [x] Separate vector and matrix methods. Implement all right-hand sides, or
       delegate matrix multiplication to the flushed CSC implementation.
-- [ ] Allocate an output of length `size(A, 1)` with the appropriate promoted
+- [x] Allocate an output of length `size(A, 1)` with the appropriate promoted
       multiplication/accumulation type, following SparseArrays conventions.
-- [ ] Test rectangular matrices, several right-hand sides, mixed numeric types,
+- [x] Test rectangular matrices, several right-hand sides, mixed numeric types,
       invalid dimensions, and the five-argument `mul!` interface.
 
 ### 3. Correct the row/column reversal in point-block conversion

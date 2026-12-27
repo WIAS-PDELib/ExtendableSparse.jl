@@ -79,6 +79,10 @@ end
     end
 end
 
+@testset "MT multiplication" begin
+    include("test_mt_multiplication.jl")
+end
+
 @testset "Constructors" begin
     include("test_constructors.jl")
 end

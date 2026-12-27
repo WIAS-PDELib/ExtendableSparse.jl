@@ -203,26 +203,50 @@ end
 
 # Needed in 1.9
 function Base.:*(ext::GenericMTExtendableSparseMatrixCSC{Tm, TA} where {Tm <: AbstractSparseMatrixExtension}, x::Union{StridedVector, BitVector}) where {TA}
-    return mul!(similar(x), ext, x)
+    product = zero(TA) * zero(eltype(x))
+    return mul!(similar(x, typeof(product + product), size(ext, 1)), ext, x)
 end
 
 """
     $(TYPEDSIGNATURES)
 """
 function LinearAlgebra.mul!(r::AbstractVecOrMat, ext::GenericMTExtendableSparseMatrixCSC, x::AbstractVecOrMat)
+    return mul!(r, sparse(ext), x)
+end
+
+function LinearAlgebra.mul!(r::AbstractMatrix, ext::GenericMTExtendableSparseMatrixCSC, x::AbstractMatrix, α::Number, β::Number)
+    return mul!(r, sparse(ext), x, α, β)
+end
+
+function LinearAlgebra.mul!(r::SparseArrays.AbstractSparseMatrixCSC, ext::GenericMTExtendableSparseMatrixCSC, x::Diagonal, α::Number, β::Number)
+    return mul!(r, sparse(ext), x, α, β)
+end
+
+function LinearAlgebra.mul!(r::AbstractVector, ext::GenericMTExtendableSparseMatrixCSC, x::AbstractVector)
+    return mul!(r, ext, x, true, false)
+end
+
+function LinearAlgebra.mul!(r::AbstractVector, ext::GenericMTExtendableSparseMatrixCSC, x::AbstractVector, α::Number, β::Number)
+    Base.require_one_based_indexing(r, x)
+    m, n = size(ext)
+    length(x) == n && length(r) == m || throw(DimensionMismatch("vectors must match the matrix dimensions"))
     flush!(ext)
     A = ext.cscmatrix
     colparts = ext.colparts
     partnodes = ext.partnodes
     rows = SparseArrays.rowvals(A)
     vals = nonzeros(A)
-    r .= zero(eltype(ext))
-    m, n = size(A)
+    if iszero(β)
+        fill!(r, zero(eltype(r)))
+    elseif !isone(β)
+        r .*= β
+    end
+    iszero(α) && return r
     for icol in 1:(length(colparts) - 1)
         Threads.@threads for ip in colparts[icol]:(colparts[icol + 1] - 1)
             @inbounds for inode in partnodes[ip]:(partnodes[ip + 1] - 1)
                 @inbounds for i in nzrange(A, inode)
-                    r[rows[i]] += vals[i] * x[inode]
+                    r[rows[i]] += α * (vals[i] * x[inode])
                 end
             end
         end

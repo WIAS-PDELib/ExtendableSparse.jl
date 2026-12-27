@@ -6,6 +6,7 @@
 
 ### Fixed
 - 2026-12-27: Eliminate the block-Jacobi construction race and validate matrix/vector dimensions (P1 #1).
+- 2026-12-27: Correct MT multiplication dimensions, result types, multiple right-hand sides, and scaled `mul!` (P1 #2).
 
 ### Changed
 - Prepare for Julia 1.15: 
