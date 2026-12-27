@@ -221,6 +221,10 @@ write the same output entry.
 
 ### 8. Fix dictionary-extension cancellation and CSC coordinate copying
 
+**Solved — 2026-12-27.** Existing dictionary entries receive zero results, CSC
+merge coordinates retain row/column orientation, and all merge inputs must have
+matching dimensions. Regression: `test/test_dictionary_extension.jl`.
+
 **Correctness · Verified**
 
 Location: `src/sparsematrixdict.jl:97-104,179-212`.
@@ -231,10 +235,10 @@ The multi-extension `sum` method copies existing CSC coordinates as
 `I = column`, `J = row`, transposing that contribution. Nonsymmetric square
 inputs give wrong values; rectangular inputs can fail bounds validation.
 
-- [ ] Update existing dictionary entries even when the new value is zero,
+- [x] Update existing dictionary entries even when the new value is zero,
       while retaining the documented zero-insertion policy.
-- [ ] Correct the CSC coordinate mapping and validate extension dimensions.
-- [ ] Test cancellation and mixed old/new entries across multiple flushes in both
+- [x] Correct the CSC coordinate mapping and validate extension dimensions.
+- [x] Test cancellation and mixed old/new entries across multiple flushes in both
       single-threaded and MT wrappers using the dictionary backend.
 
 ### 9. Repair DILNKC reset and typed conversion

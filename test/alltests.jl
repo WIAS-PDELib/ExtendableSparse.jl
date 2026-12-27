@@ -103,6 +103,10 @@ end
     include("test_updates.jl")
 end
 
+@testset "Dictionary extension" begin
+    include("test_dictionary_extension.jl")
+end
+
 @testset "Assembly" begin
     include("test_assembly.jl")
 end

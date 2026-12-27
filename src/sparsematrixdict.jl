@@ -97,7 +97,7 @@ end
 function updateindex!(m::SparseMatrixDict{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
     p = Pair(i, j)
     v1 = op(get(m.values, p, zero(Tv)), v)
-    if !iszero(v1)
+    if haskey(m.values, p) || !iszero(v1)
         m.values[p] = v1
     end
     return v1
@@ -142,6 +142,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.:+(dictmatrix::SparseMatrixDict{Tv, Ti}, cscmatrix::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti}
+    size(dictmatrix) == size(cscmatrix) || throw(DimensionMismatch("extension and CSC matrix dimensions must match"))
     lnew = length(dictmatrix.values)
     if lnew > 0
         (; colptr, nzval, rowval, m, n) = cscmatrix
@@ -177,6 +178,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.sum(dictmatrices::Vector{SparseMatrixDict{Tv, Ti}}, cscmatrix::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti}
+    all(m -> size(m) == size(cscmatrix), dictmatrices) || throw(DimensionMismatch("extension and CSC matrix dimensions must match"))
     lnew = sum(m -> length(m.values), dictmatrices)
     if lnew > 0
         (; colptr, nzval, rowval, m, n) = cscmatrix
@@ -188,8 +190,8 @@ function Base.sum(dictmatrices::Vector{SparseMatrixDict{Tv, Ti}}, cscmatrix::Spa
 
         for icsc in 1:(length(colptr) - 1)
             for j in colptr[icsc]:(colptr[icsc + 1] - 1)
-                I[i] = icsc
-                J[i] = rowval[j]
+                I[i] = rowval[j]
+                J[i] = icsc
                 V[i] = nzval[j]
                 i = i + 1
             end
