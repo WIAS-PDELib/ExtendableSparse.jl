@@ -17,7 +17,8 @@ Other quarry material was not reviewed.
 - **Inspection:** supported by source inspection, but not separately reproduced.
 - **Benchmark:** a candidate requiring comparative measurement, not an established speedup.
 
-The existing suite **passes all 492 checks** on Julia **1.14.0-rc2**.
+At the review baseline, the existing suite **passed all 492 checks** on Julia
+**1.14.0-rc2**.
 Focused checks used a Kaimon session with **20 threads** and exposed cases missing
 from that suite. Allocation observations below are warmed measurements in that
 session, not portable performance guarantees. Other Julia versions and a
@@ -82,6 +83,11 @@ integer vector can therefore raise `InexactError`.
 
 ### 3. Correct the row/column reversal in point-block conversion
 
+**Solved — 2026-12-27.** CSC coordinates retain their orientation inside and
+between blocks; invalid shapes and block sizes are rejected. Nonsymmetric real
+and complex round trips and block-ILU application are tested in
+`test/test_pointblock.jl`.
+
 **Correctness · Verified**
 
 Locations: `src/preconditioners.jl:81-105`,
@@ -93,9 +99,9 @@ within blocks and in the block matrix. A nonsymmetric matrix
 This also affects `ILUZeroPreconBuilder(blocksize > 1)`. Symmetric test matrices
 hide the error.
 
-- [ ] Map CSC rows to block rows and CSC columns to block columns.
-- [ ] Validate square shape, positive block size, and exact divisibility.
-- [ ] Round-trip a nonsymmetric matrix with several blocks and compare block-ILU
+- [x] Map CSC rows to block rows and CSC columns to block columns.
+- [x] Validate square shape, positive block size, and exact divisibility.
+- [x] Round-trip a nonsymmetric matrix with several blocks and compare block-ILU
       application with a correctly constructed block reference.
 
 ### 4. Preserve matrix dimensions and validate shapes in `sum`

@@ -91,19 +91,19 @@ allow_views(::JacobiPreconditioner{T, BSize}) where {T, BSize} = false
 Create a pointblock matrix with entries of type `StaticArrays.SMatrix` of size `blocksize x blocksize` from A.
 """
 function pointblock(A0::ExtendableSparseMatrixCSC{Tv, Ti}, blocksize) where {Tv, Ti}
+    n = _check_blocksize(A0, blocksize)
     A = SparseMatrixCSC(A0)
     colptr = A.colptr
     rowval = A.rowval
     nzval = A.nzval
-    n = A.n
     block = zeros(Tv, blocksize, blocksize)
     nblock = n ÷ blocksize
     b = SMatrix{blocksize, blocksize, Tv, blocksize^2}(block)
     Tb = typeof(b)
     Ab = ExtendableSparseMatrixCSC{Tb, Ti}(nblock, nblock)
-    for i in 1:n
-        for k in colptr[i]:(colptr[i + 1] - 1)
-            j = rowval[k]
+    for j in 1:n
+        for k in colptr[j]:(colptr[j + 1] - 1)
+            i = rowval[k]
             iblock = (i - 1) ÷ blocksize + 1
             jblock = (j - 1) ÷ blocksize + 1
             ii = (i - 1) % blocksize + 1
