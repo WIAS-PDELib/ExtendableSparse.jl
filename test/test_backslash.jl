@@ -12,17 +12,16 @@ function test_bslash(Tv, Tm, k, l, m)
     A = fdrand(Tv, k, l, m; rand = () -> one(Tv), matrixtype = Tm)
     x = ones(Tv, size(A, 1))
     b = A * x
-    @time x1 = A \ b
+    x1 = A \ b
     nm = norm(f64.(x1 - x))
     return nm
 end
 
 function test_bslash(Tv, Tm = ExtendableSparseMatrix)
-    @info "$Tv, $Tm:"
     atol = 10.0 * sqrt(f64(eps(Tv)))
-    @test isapprox(test_bslash(Tv, Tm, 100, 1, 1), 0.0; atol)
-    @test isapprox(test_bslash(Tv, Tm, 20, 20, 1), 0.0; atol)
-    @test isapprox(test_bslash(Tv, Tm, 10, 10, 10), 0.0; atol)
+    @test isapprox(test_bslash(Tv, Tm, 12, 1, 1), 0.0; atol)
+    @test isapprox(test_bslash(Tv, Tm, 4, 5, 1), 0.0; atol)
+    @test isapprox(test_bslash(Tv, Tm, 2, 2, 4), 0.0; atol)
     return
 end
 

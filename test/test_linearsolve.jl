@@ -42,14 +42,10 @@ end
 
 
 @testset "Sparspak" begin
-    for T in [Float32, Float64, Float64x1, Float64x2, Dual64]
-        @test test_ls1(T, 10, 10, 10, linsolver = SparspakFactorization())
-        @test test_ls1(T, 25, 40, 1, linsolver = SparspakFactorization())
-        @test test_ls1(T, 100, 1, 1, linsolver = SparspakFactorization())
-
-        @test test_ls2(T, 10, 10, 10, linsolver = SparspakFactorization())
-        @test test_ls2(T, 25, 40, 1, linsolver = SparspakFactorization())
-        @test test_ls2(T, 100, 1, 1, linsolver = SparspakFactorization())
+    for T in (Float32, Float64, Float64x1, Float64x2, Dual64),
+            grid in ((2, 2, 4), (4, 5, 1), (12, 1, 1))
+        @test test_ls1(T, grid...; linsolver = SparspakFactorization())
+        @test test_ls2(T, grid...; linsolver = SparspakFactorization())
     end
 
 end
@@ -63,15 +59,9 @@ factorizations = [
 
 @testset "Factorizations" begin
 
-    for factorization in factorizations
-
-        @test test_ls1(Float64, 10, 10, 10, linsolver = factorization)
-        @test test_ls1(Float64, 25, 40, 1, linsolver = factorization)
-        @test test_ls1(Float64, 100, 1, 1, linsolver = factorization)
-
-        @test test_ls2(Float64, 10, 10, 10, linsolver = factorization)
-        @test test_ls2(Float64, 25, 40, 1, linsolver = factorization)
-        @test test_ls2(Float64, 100, 1, 1, linsolver = factorization)
+    for factorization in factorizations, grid in ((2, 2, 4), (4, 5, 1), (12, 1, 1))
+        @test test_ls1(Float64, grid...; linsolver = factorization)
+        @test test_ls2(Float64, grid...; linsolver = factorization)
     end
 end
 
@@ -90,16 +80,11 @@ allprecs = [
 ]
 
 @testset "iterations" begin
-    for precs in allprecs
+    for (i, precs) in enumerate(allprecs)
         iteration = KrylovJL_GMRES(precs)
-
-        @test test_ls1(Float64, 10, 10, 10, linsolver = iteration)
-        @test test_ls1(Float64, 25, 40, 1, linsolver = iteration)
-        @test test_ls1(Float64, 100, 1, 1, linsolver = iteration)
-
-        @test test_ls2(Float64, 10, 10, 10, linsolver = iteration)
-        @test test_ls2(Float64, 25, 40, 1, linsolver = iteration)
-        @test test_ls2(Float64, 100, 1, 1, linsolver = iteration)
+        grid = ((2, 2, 4), (4, 5, 1), (12, 1, 1))[mod1(i, 3)]
+        @test test_ls1(Float64, grid...; linsolver = iteration)
+        @test test_ls2(Float64, grid...; linsolver = iteration)
     end
 end
 
@@ -107,7 +92,7 @@ end
 luprecs = [ExtendableSparse.LinearSolvePreconBuilder(factorization) for  factorization in factorizations]
 
 @testset "block preconditioning" begin
-    n = 20
+    n = 8
     blocksize = 4
     A = fdrand(n, n)
     N = n^2

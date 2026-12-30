@@ -34,3 +34,10 @@ in a non-breaking way, unless explicitly required. Besides features to be added 
 - Rely on Revise.jl in the Julia sessions - use `includet` or `using` to load code.
 - The examples in `examples/` are standalone modules, they can be run e.g. by `using Examplexxx; Examplexxx.main()`
   verify correctness on small sizes first, full-size runs are for benchmarking.
+
+## Tests
+- Keep correctness-test repetition loops and parameter sweeps to at most 20 runs,
+  counting Cartesian combinations. Prefer representative cases to exhaustive products.
+- Use small fixtures in ordinary CI; keep timing/stress workloads in opt-in
+  `test/benchmark_*.jl` modules. Data traversal is not test repetition; document
+  exceptions such as constructing the 127 entries needed for Int8 overflow.

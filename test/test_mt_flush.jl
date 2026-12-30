@@ -14,9 +14,9 @@ capacity(A::SparseMatrixDILNKC) = length.((A.colptr, A.rowval, A.nzval))
 capacity(A::SparseMatrixDict) = ()
 
 function checkstorage(A, extensions, buffers)
-    for (x, old, arrays) in zip(A.xmatrices, extensions, buffers)
-        @test x === old
-        @test all(t -> t[1] === t[2], zip(storage(x), arrays))
+    @test all(t -> t[1] === t[2], zip(A.xmatrices, extensions))
+    @test all(zip(A.xmatrices, buffers)) do (x, arrays)
+        all(t -> t[1] === t[2], zip(storage(x), arrays))
     end
     return nothing
 end
@@ -37,9 +37,18 @@ Base.sum(xs::Vector{ConstructorOnlyExtension{Tv, Ti}}, A::SparseMatrixCSC{Tv, Ti
 
 function test()
     return @testset "MT flush storage reuse" begin
-        for Backend in (SparseMatrixDILNKC, SparseMatrixDict),
-                T in (Float32, ComplexF64, SMatrix{2, 2, Float64, 4}),
-                Ti in (Int32, Int), p in (1, 3)
+        # Eight representative cases, each with two assembly/flush cycles.
+        Block = SMatrix{2, 2, Float64, 4}
+        for (Backend, T, Ti, p) in (
+                (SparseMatrixDILNKC, Float64, Int, 1),
+                (SparseMatrixDILNKC, Float32, Int32, 3),
+                (SparseMatrixDILNKC, ComplexF64, Int, 3),
+                (SparseMatrixDILNKC, Block, Int32, 1),
+                (SparseMatrixDict, Float64, Int, 3),
+                (SparseMatrixDict, Float32, Int32, 1),
+                (SparseMatrixDict, ComplexF64, Int32, 3),
+                (SparseMatrixDict, Block, Int, 3),
+            )
             # The existing MT constructor reverses dimensions (item #20).
             A = GenericMTExtendableSparseMatrixCSC{Backend{T, Ti}, T, Ti}(5, 16, p)
             xs = A.xmatrices
@@ -52,7 +61,7 @@ function test()
             @test A.xmatrices === xs
             checkstorage(A, extensions, buffers)
             expected = spzeros(T, Ti, 16, 5)
-            for cycle in 1:3
+            for cycle in 1:2
                 for part in 1:p
                     for row in 1:12
                         value = row * one(T)

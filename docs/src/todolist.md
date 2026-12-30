@@ -641,18 +641,39 @@ Locations: `src/abstractsparsematrixextension.jl:6-17`,
 
 ### 22. Make performance tests useful without making ordinary CI timing-sensitive
 
+**Partially addressed — 2026-12-30.** Following the maintainer's request for
+faster tests, correctness sweeps use at most 20 representative cases, including
+Cartesian combinations. Copy tests retain all nine storage paths in 18 cases;
+MT flush uses eight value/index/backend cases with two cycles. Normal CI uses
+small 1D/2D/3D solver and partitioned-assembly fixtures. Construction timings
+were moved to the opt-in `test/benchmark_construction.jl`; its timing ratios
+are no longer counted as correctness tests. The policy and benchmark entry
+points are documented in `AGENTS.md` and `test/README.md`.
+The 127-entry Int8 capacity fixture is deliberately retained as boundary data,
+not repeated test cases.
+
+On Julia 1.14.0-rc2 with the same Kaimon test environment, the unchanged baseline
+passed 7,216 checks in **82.6 s**. The reduced suite passes **2,547 checks**;
+two runs took **44.9 s** and **33.7 s** (roughly 46–59% less time).
+These are local subprocess timings, not CI performance limits. All nine copy
+storage paths, supported solver/preconditioner families, 1D/2D/3D fixtures,
+MT flush/storage reuse, and overflow/error regressions remain represented.
+The complete suite also passes on Julia 1.10.14 with one thread:
+**2,542 passes and one unsupported-documentation skip**. The standalone
+construction benchmark was smoke-tested with Float64 and Dual values there.
+
 **Test performance and reliability · Inspection**
 
-Locations: `test/test_copymethods.jl:13-33`,
-`test/test_timings.jl:16-52`, `test/test_fdrand.jl:10`,
+Locations: `test/test_copymethods.jl`,
+`test/benchmark_construction.jl` (formerly `test/test_timings.jl`), `test/test_fdrand.jl:10`,
 `test/test_backslash.jl:9`, `test/alltests.jl:12-17`.
 
-- [ ] Move large timing-only workloads into an opt-in benchmark suite; keep small,
+- [x] Move large timing-only workloads into an opt-in benchmark suite; keep small,
       deterministic correctness tests in normal CI.
 - [ ] Warm up kernels, record allocations and distributions, seed workloads, and
       separate compilation, initial assembly, fixed-pattern updates, and flush.
-- [ ] Do not turn noisy wall-clock ratios into mandatory pass/fail assertions.
-      The copy test's `t0 / t2 < 10` also has the opposite direction from a
+- [x] Do not turn noisy wall-clock ratios into mandatory pass/fail assertions.
+      The old copy test's `t0 / t2 < 10` also had the opposite direction from a
       conventional “copy must not be too slow” check.
 - [ ] Replace unnecessary broad extensions of external methods with local test
       helpers, or isolate indispensable compatibility shims in subprocesses.

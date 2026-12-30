@@ -2,7 +2,7 @@ module test_copymethods
 
 using Test
 using ExtendableSparse
-using ExtendableSparse: AbstractExtendableSparseMatrixCSC
+using ExtendableSparse: AbstractExtendableSparseMatrixCSC, AbstractSparseMatrixExtension
 using ExtendableSparse: GenericExtendableSparseMatrixCSC, GenericMTExtendableSparseMatrixCSC
 using ExtendableSparse: SparseMatrixLNK, SparseMatrixDILNKC, SparseMatrixDict
 using SparseArrays
@@ -51,36 +51,50 @@ function check_copy(A, expected)
     return nothing
 end
 
+function copy_fixture(Backend, C::SparseMatrixCSC{T, Ti}) where {T, Ti}
+    if Backend == SparseMatrixCSC
+        return copy(C)
+    elseif Backend <: AbstractSparseMatrixExtension
+        return Backend(C)
+    elseif Backend <: GenericExtendableSparseMatrixCSC
+        return Backend{T, Ti}(copy(C))
+    end
+    A = Backend{T, Ti}(size(C, 2), size(C, 1), 2)
+    for (i, j, v) in zip(findnz(C)...)
+        rawupdateindex!(A, +, v, i, j)
+    end
+    return A
+end
+
 function test()
     return @testset "Copy values, pending entries and independence" begin
-        for T in (Float32, Float64, ComplexF64, Float64x2, Dual64), Ti in (Int32, Int)
+        backends = (
+            SparseMatrixCSC, SparseMatrixLNK, SparseMatrixDILNKC, SparseMatrixDict,
+            GenericExtendableSparseMatrixCSC{SparseMatrixLNK},
+            GenericExtendableSparseMatrixCSC{SparseMatrixDILNKC},
+            GenericExtendableSparseMatrixCSC{SparseMatrixDict},
+            GenericMTExtendableSparseMatrixCSC{SparseMatrixDILNKC},
+            GenericMTExtendableSparseMatrixCSC{SparseMatrixDict},
+        )
+        alternate_types = (Float32, ComplexF64, Float64x2, Dual64, Dual64, Float64x2, ComplexF64, Float32, Dual64)
+        # All nine storage paths, each with one standard and one generic-number
+        # case: 18 cases rather than the full value/index/backend product.
+        for (i, Backend) in enumerate(backends),
+                (T, Ti) in ((Float64, Int), (alternate_types[i], Int32))
             C = SparseMatrixCSC{T, Ti}(sparse([1, 3], [2, 4], T[2, 3], 4, 5))
             expected = Matrix(C)
             expected[2, 1] = T(4)
-            A = copy(C)
-            updateindex!(A, +, T(4), 2, 1)
-            check_copy(A, expected)
-            for Text in (SparseMatrixLNK, SparseMatrixDILNKC, SparseMatrixDict)
-                A = Text(C)
-                rawupdateindex!(A, +, T(4), 2, 1)
-                check_copy(A, expected)
-                A = GenericExtendableSparseMatrixCSC{Text, T, Ti}(copy(C))
-                rawupdateindex!(A, +, T(4), 2, 1)
-                check_copy(A, expected)
-                for dims in ((0, 0), (0, 5), (4, 0))
-                    check_copy(Text{T, Ti}(dims...), zeros(T, dims...))
-                end
-            end
-            for Text in (SparseMatrixDILNKC, SparseMatrixDict)
-                A = GenericMTExtendableSparseMatrixCSC{Text{T, Ti}, T, Ti}(5, 4, 2)
-                for col in 1:size(C, 2)
-                    for k in nzrange(C, col)
-                        rawupdateindex!(A, +, C.nzval[k], C.rowval[k], col)
-                    end
-                end
+            A = copy_fixture(Backend, C)
+            if A isa GenericMTExtendableSparseMatrixCSC
                 rawupdateindex!(A, +, T(4), 2, 1, 2)
-                check_copy(A, expected)
+            else
+                updateindex!(A, +, T(4), 2, 1)
             end
+            check_copy(A, expected)
+        end
+        for Text in (SparseMatrixLNK, SparseMatrixDILNKC, SparseMatrixDict),
+                dims in ((0, 0), (0, 5), (4, 0))
+            check_copy(Text{Float64, Int32}(dims...), zeros(dims...))
         end
     end
 end

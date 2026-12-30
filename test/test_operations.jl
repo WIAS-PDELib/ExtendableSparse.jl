@@ -23,16 +23,13 @@ function test_invert(n)
 end
 
 function test()
-    for irun in 1:10
-        m = rand((1:1000))
-        n = rand((1:1000))
-        d = 0.3 * rand()
+    for (m, n, d) in ((1, 1, 1.0), (7, 12, 0.25), (16, 8, 0.1))
         @test test_addition(m = m, n = n, d = d)
     end
 
-    @test test_invert(10)
-    @test test_invert(100)
-    @test test_invert(1000)
+    @test test_invert(1)
+    @test test_invert(8)
+    @test test_invert(20)
 
     A = sprand(10, 10, 0.1)
     B = sprand(10, 10, 0.1)

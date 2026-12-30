@@ -18,13 +18,13 @@ function tdirichlet(A)
     return norm(uD - u, Inf) < 1.0e-20
 end
 
-@test tdirichlet(fdrand(1000; matrixtype = SparseMatrixCSC))
-@test tdirichlet(fdrand(1000; matrixtype = ExtendableSparseMatrix))
+@test tdirichlet(fdrand(20; matrixtype = SparseMatrixCSC))
+@test tdirichlet(fdrand(20; matrixtype = ExtendableSparseMatrix))
 
-@test tdirichlet(fdrand(20, 20; matrixtype = SparseMatrixCSC))
-@test tdirichlet(fdrand(20, 20; matrixtype = ExtendableSparseMatrix))
+@test tdirichlet(fdrand(4, 5; matrixtype = SparseMatrixCSC))
+@test tdirichlet(fdrand(4, 5; matrixtype = ExtendableSparseMatrix))
 
-@test tdirichlet(fdrand(10, 10, 10, matrixtype = SparseMatrixCSC))
-@test tdirichlet(fdrand(10, 10, 10; matrixtype = ExtendableSparseMatrix))
+@test tdirichlet(fdrand(2, 2, 4, matrixtype = SparseMatrixCSC))
+@test tdirichlet(fdrand(2, 2, 4; matrixtype = ExtendableSparseMatrix))
 
 end

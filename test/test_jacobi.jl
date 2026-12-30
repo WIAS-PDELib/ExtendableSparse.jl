@@ -9,7 +9,7 @@ using ExtendableSparse: JacobiPreconditioner
 function test()
     return @testset "Jacobi construction and dimensions" begin
         for blocksize in (1, 2, 4)
-            diagonal = repeat(Float64.(2:257); inner = blocksize)
+            diagonal = repeat(Float64.(2:17); inner = blocksize)
             A = spdiagm(0 => diagonal)
             p = JacobiPreconditioner(A; blocksize)
             for i in eachindex(p.invdiag)

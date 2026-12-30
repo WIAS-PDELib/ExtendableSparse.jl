@@ -7,7 +7,7 @@ using ExtendableSparse
 
 function test()
     return @testset "Dirichlet missing diagonals and validation" begin
-        for T in (Float32, Float64, ComplexF64), Ti in (Int32, Int)
+        for (T, Ti) in ((Float32, Int32), (Float64, Int), (ComplexF64, Int32))
             A = SparseMatrixCSC{T, Ti}(sparse([1, 2, 3], [2, 1, 3], T[2, 3, 4], 3, 3))
             original = copy(A)
             for marker in ([true, false, false], [1, 0, 1], trues(3), falses(3))

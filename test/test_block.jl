@@ -11,7 +11,7 @@ using AMGCLWrap
 
 ExtendableSparse.allow_views(::typeof(ilu0)) = true
 
-function main(; n = 100, blocksize = 4)
+function main(; n = 8, blocksize = 4)
 
     A = fdrand(n, n)
     N = n^2
@@ -48,6 +48,6 @@ function main(; n = 100, blocksize = 4)
     return
 end
 
-main(n = 100)
+main()
 
 end

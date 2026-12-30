@@ -30,7 +30,7 @@ end
 
 function test(; gpl = ExtendableSparse.USE_GPL_LIBS)
     return @testset "Symmetric and Hermitian solver support" begin
-        for n in (3, 30, 300), uplo in (:U, :L)
+        for n in (3, 10, 20), uplo in (:U, :L)
             if gpl
                 @test test_symm(n, uplo)
                 @test test_hermitian(n, uplo)

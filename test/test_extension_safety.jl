@@ -17,7 +17,7 @@ end
 
 function test()
     return @testset "Extension bounds, capacity and failure atomicity" begin
-        for Text in (SparseMatrixLNK, SparseMatrixDILNKC, SparseMatrixDict), Ti in (Int8, Int32)
+        for (Text, Ti) in ((SparseMatrixLNK, Int8), (SparseMatrixDILNKC, Int8), (SparseMatrixDict, Int32))
             A = Text{Float64, Ti}(2, 2)
             for (i, j) in ((0, 1), (3, 1), (1, 0), (1, 3))
                 before = state(A)
@@ -50,25 +50,27 @@ function test()
             @test_throws ArgumentError Text{Float64, Ti}(-1, 2)
             @test_throws ArgumentError Text{Float64, Ti}(2, -1)
         end
-        L = SparseMatrixLNK{Float64, Int8}(2, 100)
-        for j in 1:27, i in 1:2
-            L[i, j] = 1.0
+        L = SparseMatrixLNK{Float64, Int8}(2, 114)
+        for j in 1:13
+            L[1, j] = 1.0
+            L[2, j] = 1.0
         end
-        L[1, 28] = 1.0
+        L[1, 14] = 1.0
         @test L.nentries == 127
-        @test nnz(L) == 55
+        @test nnz(L) == 27
         before = state(L)
-        @test_throws OverflowError setindex!(L, 1.0, 2, 28)
+        @test_throws OverflowError setindex!(L, 1.0, 2, 14)
         @test isequal(state(L), before)
-        @test_throws OverflowError updateindex!(L, +, 1.0, 2, 28)
+        @test_throws OverflowError updateindex!(L, +, 1.0, 2, 14)
         @test isequal(state(L), before)
-        @test_throws OverflowError rawupdateindex!(L, +, 0.0, 2, 28)
+        @test_throws OverflowError rawupdateindex!(L, +, 0.0, 2, 14)
         @test isequal(state(L), before)
-        L[1, 29] = 2.0
-        @test L[1, 29] == 2.0
+        L[1, 15] = 2.0
+        @test L[1, 15] == 2.0
         updateindex!(L, +, 1.0, 1, 1)
         @test L[1, 1] == 2.0
         D = SparseMatrixDILNKC{Float64, Int8}(127, 2)
+        # Boundary fixture, not repeated test cases: Int8 must exhaust all slots.
         for i in 1:127
             D[i, 1] = 1.0
         end

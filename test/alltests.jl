@@ -4,7 +4,6 @@ using LinearAlgebra
 using SparseArrays
 using ExtendableSparse
 using Printf
-using BenchmarkTools
 using MultiFloats
 using ForwardDiff
 using Random
@@ -15,6 +14,8 @@ function Random.rand(
     ) where {T, V, N}
     return ForwardDiff.Dual{T, V, N}(rand(rng, T))
 end
+
+Random.seed!(1234)
 
 
 @testset "ExplicitImports" begin
@@ -71,18 +72,17 @@ end
 @testset "Parallel" begin
     include("test_parallel.jl")
 
-    for Tm in [STExtendableSparseMatrixCSC, MTExtendableSparseMatrixCSC, ExtendableSparseMatrix]
-        for N in [10000, 20000]
+    for Tm in (STExtendableSparseMatrixCSC, MTExtendableSparseMatrixCSC)
+        for N in (64, 256)
             test_parallel.test_correctness_build_seq(N, Tm, dim = 2)
         end
     end
 
-    for Tm in [MTExtendableSparseMatrixCSC]
-        for N in [10000, 20000]
-            test_parallel.test_correctness_update(N, Tm, dim = 2)
-            test_parallel.test_correctness_build(N, Tm, dim = 2)
-            test_parallel.test_correctness_mul(N, Tm, dim = 2)
-        end
+    for N in (64, 256)
+        Tm = MTExtendableSparseMatrixCSC
+        test_parallel.test_correctness_update(N, Tm; dim = 2, allnp = (2, 4))
+        test_parallel.test_correctness_build(N, Tm; dim = 2, allnp = (2, 4))
+        test_parallel.test_correctness_mul(N, Tm; dim = 2, allnp = (2, 4))
     end
 end
 
@@ -132,10 +132,6 @@ end
 
 @testset "Assembly" begin
     include("test_assembly.jl")
-end
-
-@testset "Construction timings" begin
-    include("test_timings.jl")
 end
 
 @testset "Operations" begin
