@@ -13,6 +13,17 @@ function _new_extension(::Type{Tm}, ::Type{Tv}, ::Type{Ti}, m, n) where {Tm <: A
     return family{Tv, Ti}(m, n)
 end
 
+# Reuse storage for the supplied MT backends without requiring reset! from
+# external extensions. Other backends keep the constructor-based fallback.
+function _reset_extension!(extension::AbstractSparseMatrixExtension{Tv, Ti}) where {Tv, Ti}
+    return _new_extension(typeof(extension), Tv, Ti, size(extension)...)
+end
+
+function _reset_extension!(extension::Union{SparseMatrixDILNKC, SparseMatrixDict})
+    reset!(extension)
+    return extension
+end
+
 function _extension_dimensions(::Type{Ti}, m, n) where {Ti <: Integer}
     m isa Integer && n isa Integer && m >= 0 && n >= 0 ||
         throw(ArgumentError("extension dimensions must be nonnegative integers"))

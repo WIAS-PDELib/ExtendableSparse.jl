@@ -75,7 +75,7 @@ SparseMatrixDict(m, n) = SparseMatrixDict(Float64, m, n)
     $(TYPEDSIGNATURES)
 """
 function reset!(m::SparseMatrixDict{Tv, Ti}) where {Tv, Ti}
-    return m.values = Dict{Pair{Ti, Ti}, Tv}()
+    return empty!(m.values)
 end
 
 """

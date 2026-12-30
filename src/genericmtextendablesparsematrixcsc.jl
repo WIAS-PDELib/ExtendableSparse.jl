@@ -110,12 +110,19 @@ end
 
 """
     $(TYPEDSIGNATURES)
+
+Merge pending entries into CSC storage. A clean flush leaves all storage
+unchanged. After a merge, built-in MT extensions retain their buffers for reuse.
 """
 function flush!(ext::GenericMTExtendableSparseMatrixCSC{Tm, Tv, Ti}) where {Tm, Tv, Ti}
+    nnznew(ext) == 0 && return ext
     ext.cscmatrix = Base.sum(ext.xmatrices, ext.cscmatrix)
-    np = length(ext.xmatrices)
-    (m, n) = size(ext.cscmatrix)
-    ext.xmatrices = [_new_extension(Tm, Tv, Ti, m, n) for i in 1:np]
+    for i in eachindex(ext.xmatrices)
+        xmatrix = ext.xmatrices[i]
+        if nnz(xmatrix) > 0
+            ext.xmatrices[i] = _reset_extension!(xmatrix)
+        end
+    end
     return ext
 end
 

@@ -25,8 +25,14 @@ function test()
                 @test size(C) == (12, 3)
                 @test C[3, 3] == 3 * one(T)
             end
+            buffers = (L.colptr, L.rowval, L.nzval, L.colstart)
+            lengths = length.((L.colptr, L.rowval, L.nzval))
             for cycle in 1:3
                 @test reset!(L) === L
+                @test all(t -> t[1] === t[2], zip((L.colptr, L.rowval, L.nzval, L.colstart), buffers))
+                @test length.((L.colptr, L.rowval, L.nzval)) == lengths
+                @test all(iszero, L.colptr)
+                @test all(iszero, L.rowval)
                 @test nnz(L) == 0
                 @test L.nentries == 0
                 @test isempty(L.colstart)

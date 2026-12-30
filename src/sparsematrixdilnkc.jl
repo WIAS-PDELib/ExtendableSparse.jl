@@ -427,13 +427,18 @@ function Base.sum(lnkdictmatrices::Vector{SparseMatrixDILNKC{Tv, Ti}}, cscmatrix
     return cscmatrix
 end
 
+"""
+    $(TYPEDSIGNATURES)
+
+Clear all entries while retaining the allocated arrays and column dictionary.
+"""
 function reset!(m::SparseMatrixDILNKC{Tv, Ti}) where {Tv, Ti}
     m.nnz = 0
     m.nentries = 0
-    m.colptr = zeros(Ti, 10)
+    fill!(m.colptr, zero(Ti))
     empty!(m.colstart)
-    m.rowval = zeros(Ti, 10)
-    m.nzval = zeros(Tv, 10)
+    fill!(m.rowval, zero(Ti))
+    fill!(m.nzval, zero(Tv))
     return m
 end
 

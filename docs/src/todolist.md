@@ -48,9 +48,8 @@ thresholds.
 - **Item 16 gives the largest per-iteration solver gain.** Reusing two work
   vectors removed 24–240 KB of allocations per application and improved the
   isolated kernel by ~2–4× for 1k–10k vectors.
-- **Item 15 is the best low-effort hot-path win.** Returning immediately from a
-  clean MT flush removes 12 KB of allocations per clean `p=20` flush and about
-  60% of a clean matvec's allocations, with ~4% of its measured runtime.
+- **Item 15 is now fixed** (2026-12-30). Clean MT flushes allocate zero bytes,
+  and real merges reuse built-in extension storage; measurements are below.
 - **Item 19 has the largest unmeasured broad upside.** Enabling a correct direct
   DILNKC merge has ~2.4–3.2× flush-time potential based on comparison with the
   existing ST direct merge; sort and lookup tuning still need profiling.
@@ -64,8 +63,8 @@ thresholds.
 - **Items 20–23 have no direct production performance gain.** Item 20 is an
   experimental API correctness issue; item 22 should precede item 19 tuning.
 
-Recommended remaining priority order: **18, 15, 16, 19, 17, 20, 21–23**
-(item 14 was done first).
+Recommended remaining priority order: **18, 16, 19, 17, 20, 21–23**
+(items 14–15 are solved).
 
 ## P1 — solved
 
@@ -226,8 +225,8 @@ environment.
 
 Items **7–13 are solved**. Items 7–12 passed 2,981 full-suite checks and their
 1,272 focused regressions also passed with one thread. Item 13 strengthens the
-suite further; verification details are recorded below. The remaining P2/P3 work
-starts at item 14.
+suite further; verification details are recorded below. Items 14–15 are also
+solved; the remaining P2/P3 work starts at item 16.
 
 ### 7. Validate partition invariants before parallel work
 
@@ -422,7 +421,7 @@ Locations: `test/test_linearsolve.jl:109-123`,
 
 ## P2 — performance improvements
 
-Item **14 is solved**. Items 15–18 remain open.
+Items **14–15 are solved**. Items 16–18 remain open.
 
 ### 14. Remove unconditional timing from production summation
 
@@ -438,26 +437,63 @@ removed from library code; timing belongs in a separate benchmark workload.
 
 ### 15. Make a clean MT flush cheap and reuse extension capacity
 
-**Performance · Allocation behavior verified; optimization needs benchmarking**
+**Solved — 2026-12-30.** Clean flushes return immediately without replacing CSC,
+extension objects, or the extension vector. After a successful merge, only
+nonempty extensions are cleared. DILNKC retains its arrays and column dictionary;
+the dictionary backend clears its dictionary in place. Custom backends retain
+the constructor-based fallback, without a new required `reset!` method.
+Retained capacity follows the assembly high-water mark; `reset!(A)` still
+recreates storage and discards the CSC pattern as before.
+Regressions: `test/test_mt_flush.jl`, `test/test_dilnkc_reset.jl`.
 
-Location: `src/genericmtextendablesparsematrixcsc.jl:90-104`.
+Verification: **7,216 full-suite checks passed** on Julia 1.14.0-rc2.
+The MT flush, DILNKC reset, and MT multiplication regressions also passed
+**2,624 checks** on Julia 1.10.14 with one thread.
 
-Even when no entries are pending, `flush!` reconstructs every extension and the
-extension vector. Since `sparse`, `nnz`, `nonzeros`, and each MT multiplication
-can invoke it, this penalizes reads and iterative solves. A clean three-partition
-`10 × 10` matrix allocated **2,192 bytes** per warmed flush in the focused check;
-the ST clean flush allocated zero.
+**Performance · Correctness and warmed allocations verified**
 
-- [ ] Return immediately when all extensions are empty.
-- [ ] After a real merge, reset/reuse correctly implemented extension storage
+Location: `src/genericmtextendablesparsematrixcsc.jl:114-127`.
+
+At the review baseline, even when no entries were pending, `flush!`
+reconstructed every extension and the extension vector. Since `sparse`, `nnz`,
+`nonzeros`, and each MT multiplication can invoke it, this penalized reads and
+iterative solves. A clean three-partition `10 × 10` matrix allocated
+**2,192 bytes** per warmed flush in the focused check; the ST clean flush
+allocated zero.
+
+- [x] Return immediately when all extensions are empty.
+- [x] After a real merge, reset/reuse correctly implemented extension storage
       rather than replacing every buffer and dictionary.
-- [ ] Measure allocations and repeated matvec time at several partition counts,
+- [x] Measure allocations and repeated matvec time at several partition counts,
       with no pending entries and with intermittent structural additions.
 
 **2026-12-28 benchmark:** with 20 partitions, a clean `flush!` allocated
 **12,064 bytes** and took ~1.7 µs; a clean `mul!` allocated **19,442 bytes** and
 took ~37–42 µs. Thus the clean flush accounts for ~4% of matvec time and about
 60% of its allocations; the immediate-return guard is the high-value first step.
+
+**2026-12-30 before/after measurements:** baseline `4cb6a8f` versus this fix,
+Julia 1.14.0-rc2 with 20 threads, `1000 × 1000` block-tridiagonal matrices.
+Values are the minima of five warmed batches, not CI limits or portable
+speedup guarantees. Clean kernels use 1000 calls per batch.
+
+| Partitions | Clean flush bytes, before → after | Clean matvec bytes, before → after | Clean matvec µs, before → after | Intermittent matvec bytes, before → after | Intermittent matvec µs, before → after |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 656 → 0 | 8032 → 7376 | 23.7 → 22.7 | 22314 → 21621 | 30.3 → 26.6 |
+| 4 | 2464 → 0 | 9840 → 7376 | 25.7 → 22.6 | 24270 → 21658 | 28.5 → 28.5 |
+| 20 | 12064 → 0 | 19440 → 7376 | 30.0 → 24.8 | 34677 → 21877 | 33.7 → 29.2 |
+
+Clean `sparse(A)` likewise allocates zero bytes at every partition count.
+The remaining clean-matvec allocations come from threaded task scheduling.
+Intermittent batches add ten distinct structural entries per partition, each
+followed by ten matvecs (one merging and nine clean). Their per-matvec figures
+include one baseline CSC copy per 100 matvecs; five such workloads form a batch.
+Timing changes, especially at four partitions, should not be overinterpreted.
+
+Reproduce without extra dependencies:
+`include("test/benchmark_mt_flush.jl"); BenchmarkMTFlush.main()`.
+This standalone workload checks the resulting matrix and matvec, but is not
+included in ordinary CI tests.
 
 ### 16. Reuse product-preconditioner work vectors
 

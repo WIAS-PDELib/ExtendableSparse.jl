@@ -90,6 +90,10 @@ end
     include("test_mt_multiplication.jl")
 end
 
+@testset "MT flush" begin
+    include("test_mt_flush.jl")
+end
+
 @testset "Partition validation" begin
     include("test_partition_validation.jl")
 end
