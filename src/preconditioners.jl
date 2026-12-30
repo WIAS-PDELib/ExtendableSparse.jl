@@ -221,8 +221,26 @@ Base.eltype(p::BlockPreconditioner) = eltype(p.factorizations[1])
 
 #######################################################################################
 
+struct _ProductWorkspace{T}
+    first::Vector{T}
+    residual::Vector{T}
+end
+
+function _product_workspace(::Type{T}, n::Integer) where {T}
+    # Reuse the matvec output for subtraction only when this preserves the
+    # allocating expression's result type, including custom numeric types.
+    if isconcretetype(T) && Base.promote_op(-, Vector{T}, Vector{T}) === Vector{T}
+        return _ProductWorkspace(Vector{T}(undef, n), Vector{T}(undef, n))
+    end
+    return nothing
+end
+
+_product_workspace(A, ::Nothing) = nothing
+_product_workspace(A::AbstractMatrix, ::Nothing) = _product_workspace(eltype(A), size(A, 1))
+_product_workspace(A, prototype::AbstractVector{T}) where {T} = _product_workspace(T, length(prototype))
+
 """
-    ProductPreconditioner(A,M1,M2)
+    ProductPreconditioner(A, M1, M2; prototype=nothing)
 
 Product M of two left preconditioning steps using `M1` and `M2`, respectively.
 
@@ -234,28 +252,84 @@ Let ``u_0=0``. Then calculate
  \\begin{align*}
    u_1&= u_0 - M_1^{-1}(Au_0 - v) = M_1^{-1}v\\\\
    u  &= u_1 - M_2^{-1}(Au_1 - v)
-  \\end{align*}
+   \\end{align*}
 ```
+
+When matrix metadata and subtraction types permit, each product owns two reusable
+work vectors, selected from the matrix's element type and row count.
+Pass an optional vector `prototype` to select a different
+element type and length, for example for complex vectors with a real matrix.
+Matching dense-vector applications reuse this storage; other array/type
+combinations retain the allocating implementation and its promotion behavior.
+
+Both `ldiv!(u, p, v)` (including `u === v`) and `ldiv!(p, v)` are supported.
+Factors receive distinct input and output buffers; they need not support
+in-place aliasing. Calls on the same product are serialized by a lock, so the
+cached workspace introduces no task-sharing race. Construct separate products
+for parallel applications, and do not mutate their matrix/factors while in use.
 """
-Base.@kwdef struct ProductPreconditioner{TA, TM1, TM2}
+struct ProductPreconditioner{TA, TM1, TM2, TW}
     A::TA
     M1::TM1
     M2::TM2
+    workspace::TW
+    lock::ReentrantLock
 end
 
-function LinearAlgebra.ldiv!(u, p::ProductPreconditioner, v)
-    (; A, M1, M2) = p
-    u1 = similar(u)
-    u2 = similar(u)
-    ldiv!(u1, M1, v)
-    mul!(u2, A, u1)
-    ldiv!(u, M2, v - u2)
+function ProductPreconditioner{TA, TM1, TM2}(A, M1, M2; prototype = nothing) where {TA, TM1, TM2}
+    A, M1, M2 = convert(TA, A), convert(TM1, M1), convert(TM2, M2)
+    workspace = _product_workspace(A, prototype)
+    return ProductPreconditioner{TA, TM1, TM2, typeof(workspace)}(A, M1, M2, workspace, ReentrantLock())
+end
+
+ProductPreconditioner(A, M1, M2; prototype = nothing) =
+    ProductPreconditioner{typeof(A), typeof(M1), typeof(M2)}(A, M1, M2; prototype)
+ProductPreconditioner(; A, M1, M2, prototype = nothing) = ProductPreconditioner(A, M1, M2; prototype)
+ProductPreconditioner{TA, TM1, TM2}(; A, M1, M2, prototype = nothing) where {TA, TM1, TM2} =
+    ProductPreconditioner{TA, TM1, TM2}(A, M1, M2; prototype)
+
+_product_workspace_compatible(workspace, u, v) = false
+
+function _product_workspace_compatible(workspace::_ProductWorkspace{T}, u::Vector{T}, v::Vector{T}) where {T}
+    return length(u) == length(v) == length(workspace.first) &&
+        u !== workspace.first && u !== workspace.residual &&
+        v !== workspace.first && v !== workspace.residual
+end
+
+_product_residual!(u2, v, ::Val{true}) = (u2 .= v .- u2)
+_product_residual!(u2, v, ::Val{false}) = v - u2
+
+function _apply_product!(u, p, v, u1, u2, reuse_residual)
+    ldiv!(u1, p.M1, v)
+    mul!(u2, p.A, u1)
+    residual = _product_residual!(u2, v, reuse_residual)
+    ldiv!(u, p.M2, residual)
     u .+= u1
     return u
 end
 
+function _ldiv_product!(u, p, v)
+    workspace = p.workspace
+    if _product_workspace_compatible(workspace, u, v)
+        return _apply_product!(u, p, v, workspace.first, workspace.residual, Val(true))
+    end
+    return _apply_product!(u, p, v, similar(u), similar(u), Val(false))
+end
+
+function LinearAlgebra.ldiv!(u, p::ProductPreconditioner, v)
+    return lock(p.lock) do
+        _ldiv_product!(u, p, v)
+    end
+end
+
 function LinearAlgebra.ldiv!(p::ProductPreconditioner, v)
-    u = ldiv!(copy(v), p, v)
-    v .= u
-    return v
+    return lock(p.lock) do
+        if _product_workspace_compatible(p.workspace, v, v)
+            return _ldiv_product!(v, p, v)
+        end
+        # Preserve copy(v)'s output container for factors that reject views.
+        u = _ldiv_product!(copy(v), p, v)
+        v .= u
+        return v
+    end
 end

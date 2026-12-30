@@ -101,6 +101,10 @@ end
 
 Return LinearSolve `precs` compatible callable object which constructs
 a  [`ProductPreconditioner`](@ref) from the  `precs1` and `precs2` preconbuilders.
+
+Each constructed product owns lock-protected scratch vectors matching `A`'s
+element type. Sharing one product serializes its applications; construct
+independent products when applications must run concurrently.
 """
 Base.@kwdef mutable struct ProductPreconBuilder
     precs1 = JacobiPreconBuilder()

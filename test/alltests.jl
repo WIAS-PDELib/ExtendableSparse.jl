@@ -51,6 +51,8 @@ Random.seed!(1234)
             :indtype,
             :AbstractFactorization,
             :require_one_based_indexing,
+            # Base's output-type inference helper is not marked public.
+            :promote_op,
         )
     ) === nothing
     @test ExplicitImports.check_no_self_qualified_accesses(ExtendableSparse) === nothing
@@ -188,4 +190,8 @@ end
 
 @testset "Product" begin
     include("test_prod.jl")
+end
+
+@testset "Product workspace" begin
+    include("test_product_workspace.jl")
 end

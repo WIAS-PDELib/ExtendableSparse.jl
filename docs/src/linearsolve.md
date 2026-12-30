@@ -125,3 +125,39 @@ sum(y)
 ```
 `umpfackpreconbuilder` e.g. could be replaced by `SmoothedAggregationPreconBuilder()`. Moreover, this approach
 works for any `AbstractSparseMatrixCSC`.
+
+## Product preconditioners and workspace ownership
+
+```@docs
+ExtendableSparse.ProductPreconBuilder
+ExtendableSparse.ProductPreconditioner
+```
+
+Products constructed by `ProductPreconBuilder` retain two scratch vectors for
+repeated dense-vector applications matching the matrix's element type and size.
+The first-stage solution and matvec/residual use separate buffers, so factors do
+not need to accept aliased input/output. Both `ldiv!(u, p, v)` (including `u === v`)
+and `ldiv!(p, v)` retain their usual meanings.
+
+Each product owns its scratch storage and a lock. Applications on one shared
+product are serialized; construct separate products for parallel solves, and
+coordinate any separately shared matrix/factor state. A `prototype` can select
+another workspace element type, for example for complex vectors with a real
+matrix:
+
+```julia
+using LinearAlgebra, SparseArrays
+using ExtendableSparse: JacobiPreconditioner, ProductPreconditioner
+
+A = spdiagm(0 => fill(4.0, 4))
+M = JacobiPreconditioner(A)
+b = ones(ComplexF64, 4)
+p = ProductPreconditioner(A, M, M; prototype = b)
+u = similar(b)
+ldiv!(u, p, b)
+```
+
+Mixed input/output types, views, matrix right-hand sides, and operators without
+matrix metadata retain the allocating fallback when they do not match the
+workspace. The fallback preserves the subtraction's promoted element type and
+the copied output container of two-argument `ldiv!`.

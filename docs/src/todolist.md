@@ -45,9 +45,9 @@ thresholds.
   6–58× faster for regular columns with 4–256 entries, and >1000× faster for a
   single 5000-entry column. This removes the quadratic per-column lookup in
   both LNK and DILNKC constructors.
-- **Item 16 gives the largest per-iteration solver gain.** Reusing two work
-  vectors removed 24–240 KB of allocations per application and improved the
-  isolated kernel by ~2–4× for 1k–10k vectors.
+- **Item 16 is now fixed** (2026-12-30). Product-owned, lock-protected scratch
+  vectors remove hot-path allocations; compatibility fallbacks and complete
+  Krylov-solve measurements are recorded below.
 - **Item 15 is now fixed** (2026-12-30). Clean MT flushes allocate zero bytes,
   and real merges reuse built-in extension storage; measurements are below.
 - **Item 19 has the largest unmeasured broad upside.** Enabling a correct direct
@@ -63,8 +63,8 @@ thresholds.
 - **Items 20–23 have no direct production performance gain.** Item 20 is an
   experimental API correctness issue; item 22 should precede item 19 tuning.
 
-Recommended remaining priority order: **18, 16, 19, 17, 20, 21–23**
-(items 14–15 are solved).
+Recommended remaining priority order: **18, 19, 17, 20, 21–23**
+(items 14–16 are solved).
 
 ## P1 — solved
 
@@ -225,8 +225,8 @@ environment.
 
 Items **7–13 are solved**. Items 7–12 passed 2,981 full-suite checks and their
 1,272 focused regressions also passed with one thread. Item 13 strengthens the
-suite further; verification details are recorded below. Items 14–15 are also
-solved; the remaining P2/P3 work starts at item 16.
+suite further; verification details are recorded below. Items 14–16 are also
+solved; the remaining P2/P3 work starts at item 17.
 
 ### 7. Validate partition invariants before parallel work
 
@@ -421,7 +421,7 @@ Locations: `test/test_linearsolve.jl:109-123`,
 
 ## P2 — performance improvements
 
-Items **14–15 are solved**. Items 16–18 remain open.
+Items **14–16 are solved**. Items 17–18 remain open.
 
 ### 14. Remove unconditional timing from production summation
 
@@ -497,26 +497,68 @@ included in ordinary CI tests.
 
 ### 16. Reuse product-preconditioner work vectors
 
-**Performance · Allocation behavior verified; optimization needs benchmarking**
+**Solved — 2026-12-30.** Products own two reusable dense vectors and a lock.
+The matvec buffer is overwritten by the residual only when subtraction preserves
+its container/element type. Both `ldiv!` forms reuse this storage for matching
+vectors; factors still receive distinct input and output buffers.
+An optional `prototype` selects a different workspace type/size. Mixed types,
+views, matrix right-hand sides, and metadata-free operators retain the allocating
+fallback, including its residual promotion and copied two-argument output.
+Existing positional, keyword, and three-type-parameter constructors are retained.
+Calls sharing one product are serialized; separate products own independent
+workspaces. Regression: `test/test_product_workspace.jl` (96 checks; sweeps
+remain below 20 cases).
+
+Verification: **2,643 full-suite checks passed** on Julia 1.14.0-rc2.
+Julia 1.10.14 with one thread passed **2,638 checks**, with one
+unsupported-documentation skip.
+
+**Performance · Correctness, allocations, and complete Krylov solves verified**
 
 Location: `src/preconditioners.jl:226-240`.
 
-Each three-argument `ldiv!` allocates `u1`, `u2`, and `v - u2`; the two-argument
-variant adds copying. A warmed application to a 1,000-entry Float64 vector with
+At the review baseline, each three-argument `ldiv!` allocated `u1`, `u2`, and
+`v - u2`; the two-argument variant added copying. A warmed application to a
+1,000-entry Float64 vector with
 Jacobi factors allocated **24,216 bytes**.
 
-- [ ] Provide reusable workspaces and form the residual in place.
-- [ ] Preserve supported aliasing, numeric-type behavior, and the meaning of
+- [x] Provide reusable workspaces and form the residual in place.
+- [x] Preserve supported aliasing, numeric-type behavior, and the meaning of
       two-argument `ldiv!`.
-- [ ] Keep workspace ownership explicit so sharing a preconditioner across tasks
+- [x] Keep workspace ownership explicit so sharing a preconditioner across tasks
       does not introduce a new race.
-- [ ] Track allocations and end-to-end Krylov solve time, not just kernel time.
+- [x] Track allocations and end-to-end Krylov solve time, not just kernel time.
 
 **2026-12-28 benchmark:** for 1k–10k vectors, current application allocated
 **24–240 KB** and took roughly **4–40 µs**; a two-workspace reuse prototype
 allocated ~0 bytes and took roughly **1.8–21 µs**, an isolated **~2–4×**
 improvement. This kernel runs every Krylov iteration, so end-to-end gains are
 worth measuring carefully.
+
+**2026-12-30 benchmark:** Julia 1.10.14, four threads, Float64 tridiagonal CSC
+matrices with diagonal 4 and off-diagonals -1, two scalar Jacobi factors.
+`test/benchmark_product_preconditioner.jl` compares the original allocating
+implementation with this fix in one process. It validates the application and
+CG residual, and uses the minimum of at most 20 warmed samples per timing.
+Construction and input resets are excluded; construction now retains two
+work vectors. These measurements are not CI thresholds or speedup guarantees.
+
+| Vector length | Three-argument bytes, before → after | Two-argument bytes, before → after | Complete CG bytes, before → after |
+| --- | --- | --- | --- |
+| 1000 | 24384 → 0 | 32512 → 0 | 195840 → 25184 |
+| 10000 | 240144 → 0 | 320192 → 0 | 1681776 → 240944 |
+
+After both test runs completed, a separate benchmark run without concurrent
+test jobs measured these minimum times:
+
+| Vector length | Three-argument µs, before → after | Two-argument µs, before → after | Complete CG µs, before → after |
+| --- | --- | --- | --- |
+| 1000 | 5.42 → 3.85 | 6.14 → 3.89 | 57.7 → 48.4 |
+| 10000 | 41.2 → 29.3 | 48.9 → 29.4 | 643 → 432 |
+
+The complete solve still allocates its own Krylov vectors; only the product's
+per-application temporaries disappear. Unmatched array/type combinations may
+still allocate through the compatibility fallback.
 
 ### 17. Reduce copying and dynamic dispatch in block-preconditioner application
 
@@ -653,7 +695,7 @@ The 127-entry Int8 capacity fixture is deliberately retained as boundary data,
 not repeated test cases.
 
 On Julia 1.14.0-rc2 with the same Kaimon test environment, the unchanged baseline
-passed 7,216 checks in **82.6 s**. The reduced suite passes **2,547 checks**;
+passed 7,216 checks in **82.6 s**. The reduced suite at `96a7d12` passed **2,547 checks**;
 two runs took **44.9 s** and **33.7 s** (roughly 46–59% less time).
 These are local subprocess timings, not CI performance limits. All nine copy
 storage paths, supported solver/preconditioner families, 1D/2D/3D fixtures,

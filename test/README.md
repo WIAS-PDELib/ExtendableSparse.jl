@@ -19,9 +19,14 @@ BenchmarkConstruction.main()
 
 include("test/benchmark_mt_flush.jl")
 BenchmarkMTFlush.main()
+
+include("test/benchmark_product_preconditioner.jl")
+BenchmarkProductPreconditioner.main()
 ```
 
 The construction benchmark retains the larger 1D/2D/3D problems, with at most
 20 samples per timing. The MT-flush benchmark intentionally uses many repeated
 calls for measuring very short operations. Benchmarks report measurements;
 wall-clock ratios are not correctness assertions.
+The product-preconditioner benchmark uses at most 20 samples to compare both
+`ldiv!` forms and complete CG solves with the allocating implementation before #16.
