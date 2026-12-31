@@ -27,7 +27,10 @@ mutable struct SparseMatrixDict{Tv, Ti} <: AbstractSparseMatrixExtension{Tv, Ti}
     """
     values::Dict{Pair{Ti, Ti}, Tv}
 
-    SparseMatrixDict{Tv, Ti}(m, n) where {Tv, Ti} = new(m, n, Dict{Pair{Ti, Ti}, Tv}())
+    function SparseMatrixDict{Tv, Ti}(m, n) where {Tv, Ti}
+        m, n = _extension_dimensions(Ti, m, n)
+        return new(m, n, Dict{Pair{Ti, Ti}, Tv}())
+    end
 end
 
 """
@@ -72,13 +75,14 @@ SparseMatrixDict(m, n) = SparseMatrixDict(Float64, m, n)
     $(TYPEDSIGNATURES)
 """
 function reset!(m::SparseMatrixDict{Tv, Ti}) where {Tv, Ti}
-    return m.values = Dict{Pair{Ti, Ti}, Tv}()
+    return empty!(m.values)
 end
 
 """
     $(TYPEDSIGNATURES)
 """
 function Base.setindex!(m::SparseMatrixDict, v, i, j)
+    _check_extension_indices(m, i, j)
     return m.values[Pair(i, j)] = v
 end
 
@@ -86,6 +90,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function rawupdateindex!(m::SparseMatrixDict{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(m, i, j)
     p = Pair(i, j)
     return m.values[p] = op(get(m.values, p, zero(Tv)), v)
 end
@@ -95,9 +100,10 @@ end
     $(TYPEDSIGNATURES)
 """
 function updateindex!(m::SparseMatrixDict{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(m, i, j)
     p = Pair(i, j)
     v1 = op(get(m.values, p, zero(Tv)), v)
-    if !iszero(v1)
+    if haskey(m.values, p) || !iszero(v1)
         m.values[p] = v1
     end
     return v1
@@ -107,6 +113,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.getindex(m::SparseMatrixDict{Tv}, i, j) where {Tv}
+    _check_extension_indices(m, i, j)
     return get(m.values, Pair(i, j), zero(Tv))
 end
 
@@ -142,6 +149,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.:+(dictmatrix::SparseMatrixDict{Tv, Ti}, cscmatrix::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti}
+    size(dictmatrix) == size(cscmatrix) || throw(DimensionMismatch("extension and CSC matrix dimensions must match"))
     lnew = length(dictmatrix.values)
     if lnew > 0
         (; colptr, nzval, rowval, m, n) = cscmatrix
@@ -177,6 +185,7 @@ end
     $(TYPEDSIGNATURES)
 """
 function Base.sum(dictmatrices::Vector{SparseMatrixDict{Tv, Ti}}, cscmatrix::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti}
+    all(m -> size(m) == size(cscmatrix), dictmatrices) || throw(DimensionMismatch("extension and CSC matrix dimensions must match"))
     lnew = sum(m -> length(m.values), dictmatrices)
     if lnew > 0
         (; colptr, nzval, rowval, m, n) = cscmatrix
@@ -188,8 +197,8 @@ function Base.sum(dictmatrices::Vector{SparseMatrixDict{Tv, Ti}}, cscmatrix::Spa
 
         for icsc in 1:(length(colptr) - 1)
             for j in colptr[icsc]:(colptr[icsc + 1] - 1)
-                I[i] = icsc
-                J[i] = rowval[j]
+                I[i] = rowval[j]
+                J[i] = icsc
                 V[i] = nzval[j]
                 i = i + 1
             end

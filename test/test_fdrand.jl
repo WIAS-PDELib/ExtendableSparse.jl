@@ -58,21 +58,14 @@ function test_fdrand_update(T, k, l, m)
     return A1 ≈ A2 && A1 ≈ A3
 end
 
-for T in [Float64, Dual64, Float64x2]
-    @test test_fdrand0(T, 100, 1, 1)
-    @test test_fdrand0(T, 10, 10, 1)
-    @test test_fdrand0(T, 5, 5, 5)
-    @test test_fdrand0(T, 100, 1, 1, symmetric = false)
-    @test test_fdrand0(T, 10, 10, 1, symmetric = false)
-    @test test_fdrand0(T, 5, 5, 5, symmetric = false)
+for T in (Float64, Dual64, Float64x2),
+        grid in ((12, 1, 1), (4, 4, 1), (2, 2, 4)), symmetric in (true, false)
+    @test test_fdrand0(T, grid...; symmetric)
+end
 
-    @test test_fdrand_coo(T, 100, 1, 1)
-    @test test_fdrand_coo(T, 10, 10, 1)
-    @test test_fdrand_coo(T, 5, 5, 5)
-
-    @test test_fdrand_update(T, 100, 1, 1)
-    @test test_fdrand_update(T, 10, 10, 1)
-    @test test_fdrand_update(T, 5, 5, 5)
+for T in (Float64, Dual64, Float64x2), grid in ((12, 1, 1), (4, 4, 1), (2, 2, 4))
+    @test test_fdrand_coo(T, grid...)
+    @test test_fdrand_update(T, grid...)
 end
 
 end

@@ -117,30 +117,41 @@ Eliminate dirichlet nodes in matrix by setting
 ```julia
     A[:,i]=0; A[i,:]=0; A[i,i]=1
 ```
-for a node `i` marked as Dirichlet.
+for a node `i` marked as Dirichlet. Missing marked diagonal entries are inserted.
+The matrix must be square and the marker length must match its size.
 
 Returns A.
 """
 function eliminate_dirichlet!(A::SparseMatrixCSC, dirichlet)
+    marked, missing = _dirichlet_data(A, dirichlet)
+    return _eliminate_dirichlet!(A, marked, missing)
+end
+
+function _dirichlet_data(A, dirichlet)
+    n = size(A, 1)
+    size(A, 2) == n || throw(DimensionMismatch("Dirichlet elimination requires a square matrix"))
+    length(dirichlet) == n || throw(DimensionMismatch("Dirichlet marker length must match the matrix size"))
+    Base.require_one_based_indexing(dirichlet)
+    marked = [!iszero(dirichlet[i]) for i in 1:n]
+    missing = [i for i in 1:n if marked[i] && findindex(A, i, i) == 0]
+    return marked, missing
+end
+
+function _eliminate_dirichlet!(A, marked, missing)
+    unit = one(eltype(A))
+    z = zero(eltype(A))
+    for i in missing
+        A[i, i] = unit
+    end
     colptr = A.colptr
     rowval = A.rowval
     nzval = A.nzval
     n = A.n
     for i in 1:n
-        # set off-diagonal column indiced to zero
-        if !iszero(dirichlet[i])
-            for j in colptr[i]:(colptr[i + 1] - 1)
-                if rowval[j] == i
-                    nzval[j] = 1
-                else
-                    nzval[j] = 0
-                end
-            end
-        end
-        # set off-diagonal row indices to zero
         for j in colptr[i]:(colptr[i + 1] - 1)
-            if rowval[j] != i && !iszero(dirichlet[rowval[j]])
-                nzval[j] = 0
+            row = rowval[j]
+            if marked[i] || marked[row]
+                nzval[j] = row == i ? unit : z
             end
         end
     end
@@ -150,7 +161,8 @@ end
 """
     eliminate_dirichlet(A,dirichlet_marker)
 
-Create a copy B of A sharing the sparsity pattern.
+Create a copy B of A sharing the sparsity pattern unless missing marked diagonal
+entries must be inserted, in which case the pattern is copied as well.
 Eliminate dirichlet nodes in B by setting 
 ```julia
     B[:,i]=0; B[i,:]=0; B[i,i]=1
@@ -160,6 +172,11 @@ for a node `i` marked as Dirichlet.
 Returns B.
 """
 function eliminate_dirichlet(A::SparseMatrixCSC, dirichlet)
-    B = SparseMatrixCSC(A.m, A.n, A.colptr, A.rowval, copy(A.nzval))
-    return eliminate_dirichlet!(B, dirichlet)
+    marked, missing = _dirichlet_data(A, dirichlet)
+    B = if isempty(missing)
+        SparseMatrixCSC(A.m, A.n, A.colptr, A.rowval, copy(A.nzval))
+    else
+        copy(A)
+    end
+    return _eliminate_dirichlet!(B, marked, missing)
 end

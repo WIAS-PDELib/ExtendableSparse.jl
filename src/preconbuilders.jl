@@ -5,13 +5,17 @@
 #
 
 """
-        LinearSolvePreconBuilder(; method=UMFPACKFactorization())
+        LinearSolvePreconBuilder(; method=nothing)
 
 Return callable object constructing a formal left preconditioner from a sparse LU factorization using LinearSolve
 as the `precs` parameter for a  [`BlockPreconBuilder`](@ref)  or  iterative methods wrapped by LinearSolve.jl.
+
+With `method=nothing`, use `LinearSolve.UMFPACKFactorization()` when the builder is
+called. Import LinearSolve before applying the builder; constructing it does not
+require the optional dependency.
 """
 Base.@kwdef struct LinearSolvePreconBuilder
-    method = UMFPACKFactorization()
+    method = nothing
 end
 (::LinearSolvePreconBuilder)(A, p) = error("import LinearSolve in order to use LinearSolvePreconBuilder")
 
@@ -27,7 +31,7 @@ Base.@kwdef mutable struct ILUZeroPreconBuilder
 end
 
 function (b::ILUZeroPreconBuilder)(A0, p)
-    A = SparseMatrixCSC(size(A0)..., getcolptr(A0), rowvals(A0), nonzeros(A0))
+    A = SparseMatrixCSC(size(A0)..., getcolptr(A0), getrowval(A0), getnzval(A0))
     return if b.blocksize == 1
         (ILUZero.ilu0(A), LinearAlgebra.I)
     else
@@ -48,7 +52,7 @@ end
 
 
 """
-     BlockPreconBuilder(;precs=UMFPACKPreconBuilder(),  
+     BlockPreconBuilder(;precs=LinearSolvePreconBuilder(),
                          partitioning = A -> [1:size(A,1)]
 
 Return callable object constructing a left block Jacobi preconditioner 
@@ -61,7 +65,7 @@ from partition of unknowns.
    or a vector of functions - one for each partition.
 """
 Base.@kwdef mutable struct BlockPreconBuilder
-    precs = UMFPACKPreconBuilder()
+    precs = LinearSolvePreconBuilder()
     partitioning = A -> [1:size(A, 1)]
 end
 
@@ -97,6 +101,10 @@ end
 
 Return LinearSolve `precs` compatible callable object which constructs
 a  [`ProductPreconditioner`](@ref) from the  `precs1` and `precs2` preconbuilders.
+
+Each constructed product owns lock-protected scratch vectors matching `A`'s
+element type. Sharing one product serializes its applications; construct
+independent products when applications must run concurrently.
 """
 Base.@kwdef mutable struct ProductPreconBuilder
     precs1 = JacobiPreconBuilder()

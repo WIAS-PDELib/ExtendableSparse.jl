@@ -71,7 +71,7 @@ function testassemble!(A_h, grid)
     return flush!(A_h)
 end
 
-function testassemble_parallel!(A_h, grid)
+function testassemble_parallel!(A_h, grid; flush = true)
     coord = grid[Coordinates]
     cellnodes = grid[CellNodes]
     ncells = num_cells(grid)
@@ -106,5 +106,5 @@ function testassemble_parallel!(A_h, grid)
             end
         end
     end
-    return flush!(A_h)
+    return flush ? flush!(A_h) : A_h
 end

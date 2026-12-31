@@ -11,6 +11,9 @@ indicating the first column indices, avoiding storage overhead during parallel a
 Via the type alias [`MTExtendableSparseMatrixCSC`](@ref), this extension is used as default for handling
 parallel assembly.
 
+The index type must represent the dimensions, nonzero count, and list slots.
+Capacity exhaustion raises `OverflowError` before changing the logical matrix.
+
 $(TYPEDFIELDS)
 """
 mutable struct SparseMatrixDILNKC{Tv, Ti <: Integer} <: AbstractSparseMatrixExtension{Tv, Ti}
@@ -68,7 +71,8 @@ $(TYPEDSIGNATURES)
 Constructor of empty matrix.
 """
 function SparseMatrixDILNKC{Tv, Ti}(m, n) where {Tv, Ti <: Integer}
-    return SparseMatrixDILNKC{Tv, Ti}(m, n, 0, 0, zeros(Ti, 10), Dict{Ti, Ti}(), zeros(Ti, 10), zeros(Ti, 10))
+    m, n = _extension_dimensions(Ti, m, n)
+    return SparseMatrixDILNKC{Tv, Ti}(m, n, 0, 0, zeros(Ti, 10), Dict{Ti, Ti}(), zeros(Ti, 10), zeros(Tv, 10))
 end
 
 """
@@ -100,20 +104,57 @@ SparseMatrixDILNKC(m, n) = SparseMatrixDILNKC(Float64, m, n)
 """
 $(TYPEDSIGNATURES)
     
-Constructor from SparseMatrixCSC.
+Constructor from SparseMatrixCSC, preserving value/index types and dimensions.
+For canonical input, explicit stored zeros are omitted, as by incremental insertion.
+Canonical CSC columns are bulk-loaded in linear time; noncanonical row order or
+duplicates retain the incremental assignment semantics.
 
 """
 function SparseMatrixDILNKC(csc::SparseArrays.SparseMatrixCSC{Tv, Ti}) where {
         Tv, Ti <:
         Integer,
     }
-    lnk = SparseMatrixDILNKC{Tv, Ti}(csc.m, csc.n)
-    for j in 1:(csc.n)
-        for k in csc.colptr[j]:(csc.colptr[j + 1] - 1)
-            lnk[csc.rowval[k], j] = csc.nzval[k]
-        end
-    end
-    return lnk
+    return _linked_from_csc(SparseMatrixDILNKC, csc)
+end
+
+"""
+    _linked_csc_slots(::Type{SparseMatrixDILNKC}, n, retained, nonempty) -> Int
+
+Return the number of linked-list slots required to bulk-load `retained` nonzero
+entries into `SparseMatrixDILNKC`; every retained entry occupies one slot.
+Dimensions and the `nonempty` column count do not consume slots in this backend.
+"""
+_linked_csc_slots(::Type{SparseMatrixDILNKC}, n, retained, nonempty) = retained
+
+"""
+    _linked_csc_storage(
+        ::Type{SparseMatrixDILNKC}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty
+    ) -> SparseMatrixDILNKC{Tv, Ti}
+
+Allocate a `SparseMatrixDILNKC{Tv, Ti}` with dimensions `m × n`, `count` nonzero
+entries, and zero-initialized linked-list buffers of capacity `max(10, entries)`.
+Pre-size its column-start dictionary for `nonempty` columns.
+"""
+function _linked_csc_storage(::Type{SparseMatrixDILNKC}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty) where {Tv, Ti}
+    capacity = max(10, Int(entries))
+    heads = Dict{Ti, Ti}()
+    sizehint!(heads, nonempty)
+    return SparseMatrixDILNKC{Tv, Ti}(
+        m, n, count, entries, zeros(Ti, capacity), heads, zeros(Ti, capacity), zeros(Tv, capacity)
+    )
+end
+
+"""
+    _bulk_column_head!(lnk::SparseMatrixDILNKC, j, next) -> (entry, next)
+
+Allocate the first bulk-loaded entry for column `j` at the next linked-list slot,
+record it in `lnk.colstart[j]`, and return its index together with the updated
+entry counter.
+"""
+function _bulk_column_head!(lnk::SparseMatrixDILNKC, j, next)
+    next += 1
+    lnk.colstart[j] = next
+    return next, next
 end
 
 """
@@ -122,9 +163,7 @@ $(TYPEDSIGNATURES)
 Find index in matrix.
 """
 function findindex(lnk::SparseMatrixDILNKC, i, j)
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
+    _check_extension_indices(lnk, i, j)
 
     k = get(lnk.colstart, j, 0)
     if k == 0
@@ -160,33 +199,17 @@ end
 
 Add entry.
 """
-function addentry!(lnk::SparseMatrixDILNKC, i, j, k, k0)
-    # increase number of entries
-    lnk.nentries += 1
-    if length(lnk.nzval) < lnk.nentries
-        newsize = Int(ceil(5.0 * lnk.nentries / 4.0))
-        resize!(lnk.nzval, newsize)
-        resize!(lnk.rowval, newsize)
-        resize!(lnk.colptr, newsize)
-    end
-
+function addentry!(lnk::SparseMatrixDILNKC{Tv, Ti}, i, j, k, k0, value) where {Tv, Ti}
+    column = convert(Ti, j)
+    entry, count = _new_linked_entry!(lnk, value, i)
     if k0 == 0
-        lnk.colstart[j] = lnk.nentries
+        lnk.colstart[column] = entry
+    else
+        lnk.colptr[k0] = entry
     end
-
-    # Append entry if not found
-    lnk.rowval[lnk.nentries] = i
-
-    # Shift the end of the list
-    lnk.colptr[lnk.nentries] = 0
-
-    if k0 > 0
-        lnk.colptr[k0] = lnk.nentries
-    end
-
-    # Update number of nonzero entries
-    lnk.nnz += 1
-    return lnk.nentries
+    lnk.nentries = entry
+    lnk.nnz = count
+    return entry
 end
 
 """
@@ -195,18 +218,13 @@ $(TYPEDSIGNATURES)
 Update value of existing entry, otherwise extend matrix if v is nonzero.
 """
 function Base.setindex!(lnk::SparseMatrixDILNKC, v, i, j)
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
-
     k, k0 = findindex(lnk, i, j)
     if k > 0
         lnk.nzval[k] = v
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = v
+        addentry!(lnk, i, j, k, k0, v)
     end
     return lnk
 end
@@ -225,8 +243,7 @@ function updateindex!(lnk::SparseMatrixDILNKC{Tv, Ti}, op::Op, v, i, j) where {T
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end
@@ -243,8 +260,7 @@ function rawupdateindex!(lnk::SparseMatrixDILNKC{Tv, Ti}, op::Op, v, i, j) where
     if k > 0
         lnk.nzval[k] = op(lnk.nzval[k], v)
     else
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end
@@ -448,13 +464,18 @@ function Base.sum(lnkdictmatrices::Vector{SparseMatrixDILNKC{Tv, Ti}}, cscmatrix
     return cscmatrix
 end
 
+"""
+    $(TYPEDSIGNATURES)
+
+Clear all entries while retaining the allocated arrays and column dictionary.
+"""
 function reset!(m::SparseMatrixDILNKC{Tv, Ti}) where {Tv, Ti}
     m.nnz = 0
     m.nentries = 0
-    m.colptr = zeros(Ti, 10)
-    m.colstart::Dict{Ti, Ti}
-    m.rowval = zeros(Ti, 10)
-    m.nzval = zeros(Ti, 10)
+    fill!(m.colptr, zero(Ti))
+    empty!(m.colstart)
+    fill!(m.rowval, zero(Ti))
+    fill!(m.nzval, zero(Tv))
     return m
 end
 
@@ -466,12 +487,11 @@ Constructor from SparseMatrixDILNKC.
 
 """
 function SparseArrays.SparseMatrixCSC(lnk::SparseMatrixDILNKC)::SparseMatrixCSC
-    csc = spzeros(lnk.m, lnk.n)
-    return lnk + csc
+    return sparse(lnk)
 end
 
-function SparseArrays.sparse(lnk::SparseMatrixDILNKC)
-    return lnk + spzeros(lnk.m, lnk.n)
+function SparseArrays.sparse(lnk::SparseMatrixDILNKC{Tv, Ti}) where {Tv, Ti}
+    return lnk + spzeros(Tv, Ti, lnk.m, lnk.n)
 end
 
 function Base.copy(S::SparseMatrixDILNKC)

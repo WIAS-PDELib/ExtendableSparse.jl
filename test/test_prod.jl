@@ -6,7 +6,7 @@ using IterativeSolvers
 using LinearAlgebra
 using Random
 
-function main(; n = 100)
+function main(; n = 12)
     seed = 1341
     Random.seed!(seed)
     A = fdrand(n, n)

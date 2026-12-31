@@ -1,8 +1,10 @@
 """
     abstract type AbstractExtendableSparseMatrixCSC{Tv, Ti} <: AbstractSparseMatrixCSC{Tv, Ti} end
 
-Abstract super type for extendable CSC matrices. It implements what is being discussed
-as the "AbstractSparseMatrixCSC interfacee"
+Abstract super type for extendable CSC matrices. It implements the
+`AbstractSparseMatrixCSC` interface, including its storage accessors
+`getcolptr`, `getrowval`, and `getnzval`. The legacy `rowvals` and `nonzeros`
+accessors are kept as compatibility aliases.
 
 Subtypes must implement:
 - `SparseArrays.sparse`:  flush+return SparseMatrixCSC
@@ -53,11 +55,11 @@ end
 SparseArrays.nnz(ext::AbstractExtendableSparseMatrixCSC) = nnz(sparse(ext))
 
 """
-    SparseArrays.nonzeros(ext::AbstractExtendableSparseMatrixCSC) = nonzeros(sparse(ext))
+    SparseArrays.getnzval(ext::AbstractExtendableSparseMatrixCSC)
 
-[`flush!`](@ref) and return nonzeros in ext.cscmatrix.
+[`flush!`](@ref) and return raw nonzero values in ext.cscmatrix.
 """
-SparseArrays.nonzeros(ext::AbstractExtendableSparseMatrixCSC) = nonzeros(sparse(ext))
+SparseArrays.getnzval(ext::AbstractExtendableSparseMatrixCSC) = getnzval(sparse(ext))
 
 """
 $(TYPEDSIGNATURES)
@@ -76,11 +78,11 @@ Base.size(ext::AbstractExtendableSparseMatrixCSC) = size(ext.cscmatrix)
 
 
 """
-    SparseArrays.rowvals(ext::AbstractExtendableSparseMatrixCSC)
+    SparseArrays.getrowval(ext::AbstractExtendableSparseMatrixCSC)
 
-[`flush!`](@ref) and return rowvals in ext.cscmatrix.
+[`flush!`](@ref) and return raw row indices in ext.cscmatrix.
 """
-SparseArrays.rowvals(ext::AbstractExtendableSparseMatrixCSC) = rowvals(sparse(ext))
+SparseArrays.getrowval(ext::AbstractExtendableSparseMatrixCSC) = getrowval(sparse(ext))
 
 
 """
@@ -94,9 +96,14 @@ SparseArrays.findnz(ext::AbstractExtendableSparseMatrixCSC) = findnz(sparse(ext)
 """
     SparseArrays.getcolptr(ext::AbstractExtendableSparseMatrixCSC)
 
-[`flush!`](@ref) and return colptr of  in ext.cscmatrix.
+[`flush!`](@ref) and return colptr in ext.cscmatrix.
 """
 SparseArrays.getcolptr(ext::AbstractExtendableSparseMatrixCSC) = getcolptr(sparse(ext))
+
+# Compatibility aliases for code (including SparseArrays internals and Julia < 1.14)
+# that still accesses these CSC storage vectors through the legacy names.
+SparseArrays.rowvals(ext::AbstractExtendableSparseMatrixCSC) = getrowval(ext)
+SparseArrays.nonzeros(ext::AbstractExtendableSparseMatrixCSC) = getnzval(ext)
 
 
 """
@@ -154,47 +161,49 @@ end
 
 SparseArrays._checkbuffers(ext::AbstractExtendableSparseMatrixCSC) = SparseArrays._checkbuffers(sparse(ext))
 
-"""
-     Base.:\\(::AbstractExtendableSparseMatrixCSC, b)
+@static if VERSION < v"1.15.0-DEV.0"
+    """
+         Base.:\\(::AbstractExtendableSparseMatrixCSC, b)
 
 
-[`\\`](@ref) for ExtendableSparse. It calls the LU factorization form Sparspak.jl, unless GPL components
-are allowed  in the Julia sysimage and the floating point type of the matrix is Float64 or Complex64.
-In that case, Julias standard `\` is called, which is realized via UMFPACK.
-"""
-function Base.:\(
-        ext::AbstractExtendableSparseMatrixCSC{Tv, Ti},
-        b::AbstractVector
-    ) where {Tv, Ti}
-    return sparspaklu(sparse(ext)) \ b
+    [`\\`](@ref) for ExtendableSparse. It calls the LU factorization form Sparspak.jl, unless GPL components
+    are allowed  in the Julia sysimage and the floating point type of the matrix is Float64 or Complex64.
+    In that case, Julias standard `\` is called, which is realized via UMFPACK.
+    """
+    function Base.:\(
+            ext::AbstractExtendableSparseMatrixCSC{Tv, Ti},
+            b::AbstractVector
+        ) where {Tv, Ti}
+        return sparspaklu(sparse(ext)) \ b
+    end
+
+
+    """
+         Base.:\\(Symmetric(::AbstractExtendableSparseMatrixCSC), b)
+
+    [`\\`](@ref) for Symmetric{ExtendableSparse}
+    """
+    function Base.:\(
+            symm_ext::Symmetric{Tm, T},
+            b::AbstractVector
+        ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
+        return Symmetric(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
+    end
+
+    """
+         Base.:\\(Hermitian(::AbstractExtendableSparseMatrixCSC), b)
+
+    [`\\`](@ref) for Hermitian{ExtendableSparse}
+    """
+    function Base.:\(
+            symm_ext::Hermitian{Tm, T},
+            b::AbstractVector
+        ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
+        return Hermitian(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
+    end
 end
 
-
-"""
-     Base.:\\(Symmetric(::AbstractExtendableSparseMatrixCSC), b)
-
-[`\\`](@ref) for Symmetric{ExtendableSparse}
-"""
-function Base.:\(
-        symm_ext::Symmetric{Tm, T},
-        b::AbstractVector
-    ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
-    return Symmetric(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
-end
-
-"""
-     Base.:\\(Hermitian(::AbstractExtendableSparseMatrixCSC), b)
-
-[`\\`](@ref) for Hermitian{ExtendableSparse}
-"""
-function Base.:\(
-        symm_ext::Hermitian{Tm, T},
-        b::AbstractVector
-    ) where {Tm, Ti, T <: AbstractExtendableSparseMatrixCSC{Tm, Ti}}
-    return Hermitian(sparse(symm_ext.data), Symbol(symm_ext.uplo)) \ b # no ldlt yet ...
-end
-
-if USE_GPL_LIBS
+@static if USE_GPL_LIBS && VERSION < v"1.15.0-DEV.0"
     for (Tv) in (:Float64, :ComplexF64)
         @eval begin
             function Base.:\(
@@ -370,22 +379,30 @@ end
     Base.sum(M::AbstractVector{TM}) where TM<:AbstractExtendableSparseMatrixCSC
 
 Efficient sum of ExtendableSparse matrices.
+
+All matrices must have the same dimensions. An empty collection raises an
+`ArgumentError`, because its matrix dimensions cannot be inferred.
 """
 function Base.sum(M::AbstractVector{TM}) where {TM <: AbstractExtendableSparseMatrixCSC}
+    isempty(M) && throw(ArgumentError("cannot sum an empty collection of matrices without dimensions"))
+    m, n = size(first(M))
+    all(A -> size(A) == (m, n), M) || throw(DimensionMismatch("all matrices must have the same dimensions"))
     Ti = promote_type(indtype.(M)...)
     Tv = promote_type(eltype.(M)...)
-    return _sum(M, Tv, Ti)
+    return _sum(M, Tv, Ti, m, n)
 end
 
-function _sum(M, ::Type{Tv}, ::Type{Ti}) where {Tv, Ti}
+function _sum(M, ::Type{Tv}, ::Type{Ti}, m, n) where {Tv, Ti}
     l = sum(nnz, M)
+    # Julia 1.10's sparse! fails for m == 0 even when the input is empty.
+    l == 0 && return spzeros(Tv, Ti, m, n)
     I = Vector{Ti}(undef, l)
     J = Vector{Ti}(undef, l)
     V = Vector{Tv}(undef, l)
 
     i = 1
-    @time for m in M
-        (; colptr, nzval, rowval) = sparse(m)
+    for A in M
+        (; colptr, nzval, rowval) = sparse(A)
         for icsc in 1:(length(colptr) - 1)
             for j in colptr[icsc]:(colptr[icsc + 1] - 1)
                 I[i] = rowval[j]
@@ -395,7 +412,7 @@ function _sum(M, ::Type{Tv}, ::Type{Ti}) where {Tv, Ti}
             end
         end
     end
-    return SparseArrays.sparse!(I, J, V)
+    return SparseArrays.sparse!(I, J, V, m, n, +)
 end
 
 """

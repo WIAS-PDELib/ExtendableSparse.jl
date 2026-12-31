@@ -20,6 +20,11 @@ Via the type aliases [`STExtendableSparseMatrixCSC`](@ref), [`ExtendableSparseMa
 and [`ExtendableSparseMatrix`](@ref) this extension is used as default for handling
 sequential assembly.
 
+The index type must represent the dimensions, nonzero count, and internal list
+slots. Slots include all column heads, even empty ones, so narrow index types may
+run out of slots before reaching their maximum nonzero count. Capacity exhaustion
+raises `OverflowError` before changing the logical matrix.
+
 
 $(TYPEDFIELDS)
 """
@@ -78,6 +83,7 @@ $(TYPEDSIGNATURES)
 Constructor of empty matrix.
 """
 function SparseMatrixLNK{Tv, Ti}(m, n) where {Tv, Ti <: Integer}
+    m, n = _extension_dimensions(Ti, m, n)
     return SparseMatrixLNK{Tv, Ti}(m, n, 0, n, zeros(Ti, n), zeros(Ti, n), zeros(Tv, n))
 end
 
@@ -110,26 +116,60 @@ SparseMatrixLNK(m, n) = SparseMatrixLNK(Float64, m, n)
 """
 $(TYPEDSIGNATURES)
     
-Constructor from SparseMatrixCSC.
+Constructor from SparseMatrixCSC, preserving value/index types and dimensions.
+For canonical input, explicit stored zeros are omitted, as by incremental insertion.
+Canonical CSC columns are bulk-loaded in linear time; noncanonical row order or
+duplicates retain the incremental assignment semantics.
 
 """
 function SparseMatrixLNK(csc::SparseArrays.SparseMatrixCSC{Tv, Ti}) where {
         Tv, Ti <:
         Integer,
     }
-    lnk = SparseMatrixLNK{Tv, Ti}(csc.m, csc.n)
-    for j in 1:(csc.n)
-        for k in csc.colptr[j]:(csc.colptr[j + 1] - 1)
-            lnk[csc.rowval[k], j] = csc.nzval[k]
-        end
-    end
-    return lnk
+    return _linked_from_csc(SparseMatrixLNK, csc)
 end
 
+"""
+    _linked_csc_slots(::Type{SparseMatrixLNK}, n, retained, nonempty) -> Int
+
+Return the number of linked-list slots required to bulk-load `retained` nonzero
+entries into `nonempty` columns: `n` column-head slots plus one slot per retained
+entry after the first in each column. Raise `OverflowError` if the slot count
+exceeds `typemax(Int)`.
+"""
+function _linked_csc_slots(::Type{SparseMatrixLNK}, n, retained, nonempty)
+    extra = retained - nonempty
+    n <= typemax(Int) - extra ||
+        throw(OverflowError("linked-list capacity exhausted; use a wider index type"))
+    return n + extra
+end
+
+"""
+    _linked_csc_storage(
+        ::Type{SparseMatrixLNK}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty
+    ) -> SparseMatrixLNK{Tv, Ti}
+
+Allocate a `SparseMatrixLNK{Tv, Ti}` with dimensions `m × n`, `count` nonzero
+entries, and `entries` zero-initialized linked-list slots. The `nonempty` count is
+ignored because LNK already reserves one head slot per column.
+"""
+function _linked_csc_storage(::Type{SparseMatrixLNK}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty) where {Tv, Ti}
+    capacity = Int(entries)
+    return SparseMatrixLNK{Tv, Ti}(
+        m, n, count, entries, zeros(Ti, capacity), zeros(Ti, capacity), zeros(Tv, capacity)
+    )
+end
+
+"""
+    _bulk_column_head!(lnk::SparseMatrixLNK, j, next) -> (entry, next)
+
+Start bulk-loading column `j` in `lnk` by reusing its preallocated head slot, and
+return the first entry index together with the unchanged entry counter.
+"""
+_bulk_column_head!(lnk::SparseMatrixLNK, j, next) = (j, next)
+
 function findindex(lnk::SparseMatrixLNK{Tv, Ti}, i, j) where {Tv, Ti}
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
+    _check_extension_indices(lnk, i, j)
 
     k::Ti = j
     k0::Ti = j
@@ -157,26 +197,12 @@ function Base.getindex(lnk::SparseMatrixLNK{Tv, Ti}, i, j) where {Tv, Ti}
     end
 end
 
-function addentry!(lnk::SparseMatrixLNK, i, j, k, k0)
-    # increase number of entries
-    lnk.nentries += 1
-    if length(lnk.nzval) < lnk.nentries
-        newsize = Int(ceil(5.0 * lnk.nentries / 4.0))
-        resize!(lnk.nzval, newsize)
-        resize!(lnk.rowval, newsize)
-        resize!(lnk.colptr, newsize)
-    end
-
-    # Append entry if not found
-    lnk.rowval[lnk.nentries] = i
-
-    # Shift the end of the list
-    lnk.colptr[lnk.nentries] = 0
-    lnk.colptr[k0] = lnk.nentries
-
-    # Update number of nonzero entries
-    lnk.nnz += 1
-    return lnk.nentries
+function addentry!(lnk::SparseMatrixLNK, i, j, k, k0, value)
+    entry, count = _new_linked_entry!(lnk, value, i)
+    lnk.colptr[k0] = entry
+    lnk.nentries = entry
+    lnk.nnz = count
+    return entry
 end
 
 """
@@ -185,16 +211,11 @@ $(TYPEDSIGNATURES)
 Update value of existing entry, otherwise extend matrix if v is nonzero.
 """
 function Base.setindex!(lnk::SparseMatrixLNK, v, i, j)
-    if !((1 <= i <= lnk.m) & (1 <= j <= lnk.n))
-        throw(BoundsError(lnk, (i, j)))
-    end
+    _check_extension_indices(lnk, i, j)
 
     # Set the first  column entry if it was not yet set.
     if lnk.rowval[j] == 0 && !iszero(v)
-        lnk.rowval[j] = i
-        lnk.nzval[j] = v
-        lnk.nnz += 1
-        return lnk
+        return _set_linked_head!(lnk, v, i, j)
     end
 
     k, k0 = findindex(lnk, i, j)
@@ -203,8 +224,7 @@ function Base.setindex!(lnk::SparseMatrixLNK, v, i, j)
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = v
+        addentry!(lnk, i, j, k, k0, v)
     end
     return lnk
 end
@@ -217,12 +237,10 @@ It assumes that `op(0,0)==0`. If `v` is zero, no new
 entry is created.
 """
 function updateindex!(lnk::SparseMatrixLNK{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(lnk, i, j)
     # Set the first  column entry if it was not yet set.
     if lnk.rowval[j] == 0 && !iszero(v)
-        lnk.rowval[j] = i
-        lnk.nzval[j] = op(lnk.nzval[j], v)
-        lnk.nnz += 1
-        return lnk
+        return _set_linked_head!(lnk, op(zero(Tv), v), i, j)
     end
     k, k0 = findindex(lnk, i, j)
     if k > 0
@@ -230,8 +248,7 @@ function updateindex!(lnk::SparseMatrixLNK{Tv, Ti}, op::Op, v, i, j) where {Tv, 
         return lnk
     end
     if !iszero(v)
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end
@@ -244,19 +261,16 @@ It assumes that `op(0,0)==0`. If `v` is zero a new entry
 is created nevertheless.
 """
 function rawupdateindex!(lnk::SparseMatrixLNK{Tv, Ti}, op::Op, v, i, j) where {Tv, Ti, Op}
+    _check_extension_indices(lnk, i, j)
     # Set the first  column entry if it was not yet set.
     if lnk.rowval[j] == 0
-        lnk.rowval[j] = i
-        lnk.nzval[j] = op(lnk.nzval[j], v)
-        lnk.nnz += 1
-        return lnk
+        return _set_linked_head!(lnk, op(zero(Tv), v), i, j)
     end
     k, k0 = findindex(lnk, i, j)
     if k > 0
         lnk.nzval[k] = op(lnk.nzval[k], v)
     else
-        k = addentry!(lnk, i, j, k, k0)
-        lnk.nzval[k] = op(zero(Tv), v)
+        addentry!(lnk, i, j, k, k0, op(zero(Tv), v))
     end
     return lnk
 end

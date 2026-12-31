@@ -51,6 +51,8 @@ SparseArrays.rowvals
 SparseArrays.findnz
 SparseArrays.dropzeros!
 SparseArrays.getcolptr
+SparseArrays.getrowval
+SparseArrays.getnzval
 SparseArrays.SparseMatrixCSC
 Base.size
 Base.eltype

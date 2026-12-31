@@ -20,6 +20,11 @@ function LinearAlgebra.ldiv!(u, P::LinearSolvePrecon, b)
     return copyto!(u, sol.u)
 end
 
-(b::LinearSolvePreconBuilder)(A::AbstractSparseMatrixCSC, p) = (LinearSolvePrecon(A, b.method), LinearAlgebra.I)
+LinearAlgebra.ldiv!(P::LinearSolvePrecon, b) = LinearAlgebra.ldiv!(b, P, b)
+
+function (b::LinearSolvePreconBuilder)(A::AbstractSparseMatrixCSC, p)
+    method = isnothing(b.method) ? LinearSolve.UMFPACKFactorization() : b.method
+    return (LinearSolvePrecon(A, method), LinearAlgebra.I)
+end
 
 end

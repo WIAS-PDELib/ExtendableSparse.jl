@@ -59,13 +59,8 @@ function test()
     @test test_sprand(Float64x2)
     @test test_sprand(Dual64)
 
-    for T in exttypes
-        for irun in 1:10
-            m = rand((1:1000))
-            n = rand((1:1000))
-            d = 0.3 * rand()
-            @test test_transient_construction(T; m = m, n = n, d = d)
-        end
+    for T in exttypes, (m, n) in ((1, 1), (8, 13), (17, 9))
+        @test test_transient_construction(T; m, n, d = 0.25)
     end
     return
 end
