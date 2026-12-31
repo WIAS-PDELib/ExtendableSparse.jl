@@ -30,6 +30,15 @@ function _extension_dimensions(::Type{Ti}, m, n) where {Ti <: Integer}
     return convert(Ti, m), convert(Ti, n)
 end
 
+"""
+    _linked_csc_layout(csc::SparseMatrixCSC) -> (retained, nonempty, canonical)
+
+Validate the column-pointer and entry buffers and all stored row indices of `csc`.
+Return the number of retained nonzero entries, the number of columns containing at
+least one retained entry, and whether each column's stored rows are strictly
+increasing (`canonical`). Explicit stored zeros are validated but not counted, and
+spare trailing row/value buffer capacity is ignored.
+"""
 function _linked_csc_layout(csc::SparseMatrixCSC)
     m, n = size(csc)
     pointers, rows, values = getcolptr(csc), getrowval(csc), getnzval(csc)
@@ -59,6 +68,13 @@ function _linked_csc_layout(csc::SparseMatrixCSC)
     return retained, nonempty, canonical
 end
 
+"""
+    _linked_bulk_count(::Type{Ti}, count::Int) -> Ti
+
+Convert a validated bulk-loading entry count to index type `Ti`. Raise
+`OverflowError` instead of `InexactError` when the count is not representable by
+the linked-list index type.
+"""
 function _linked_bulk_count(::Type{Ti}, count::Int) where {Ti <: Integer}
     return try
         convert(Ti, count)
@@ -68,37 +84,13 @@ function _linked_bulk_count(::Type{Ti}, count::Int) where {Ti <: Integer}
     end
 end
 
-function _linked_csc_slots(::Type{SparseMatrixLNK}, n, retained, nonempty)
-    extra = retained - nonempty
-    n <= typemax(Int) - extra ||
-        throw(OverflowError("linked-list capacity exhausted; use a wider index type"))
-    return n + extra
-end
-_linked_csc_slots(::Type{SparseMatrixDILNKC}, n, retained, nonempty) = retained
+"""
+    _fill_linked_csc!(lnk, csc) -> lnk
 
-function _linked_csc_storage(::Type{SparseMatrixLNK}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty) where {Tv, Ti}
-    capacity = Int(entries)
-    return SparseMatrixLNK{Tv, Ti}(
-        m, n, count, entries, zeros(Ti, capacity), zeros(Ti, capacity), zeros(Tv, capacity)
-    )
-end
-
-function _linked_csc_storage(::Type{SparseMatrixDILNKC}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty) where {Tv, Ti}
-    capacity = max(10, Int(entries))
-    heads = Dict{Ti, Ti}()
-    sizehint!(heads, nonempty)
-    return SparseMatrixDILNKC{Tv, Ti}(
-        m, n, count, entries, zeros(Ti, capacity), heads, zeros(Ti, capacity), zeros(Tv, capacity)
-    )
-end
-
-_bulk_column_head!(lnk::SparseMatrixLNK, j, next) = (j, next)
-function _bulk_column_head!(lnk::SparseMatrixDILNKC, j, next)
-    next += 1
-    lnk.colstart[j] = next
-    return next, next
-end
-
+Populate a preallocated `SparseMatrixLNK` or `SparseMatrixDILNKC` from canonical
+`csc` in linear time, skipping explicit stored zeros. The input layout must already
+be validated by `_linked_csc_layout`, and `lnk` must have sufficient capacity.
+"""
 function _fill_linked_csc!(lnk, csc)
     pointers, rows, values = getcolptr(csc), getrowval(csc), getnzval(csc)
     next = lnk isa SparseMatrixLNK ? Int(lnk.n) : 0
@@ -123,6 +115,15 @@ function _fill_linked_csc!(lnk, csc)
     return lnk
 end
 
+"""
+    _linked_from_csc(::Type{Tm}, csc::SparseMatrixCSC{Tv, Ti}) -> Tm{Tv, Ti}
+
+Convert `csc` to the linked-list extension backend `Tm` (`SparseMatrixLNK` or
+`SparseMatrixDILNKC`), preserving dimensions and value/index types. Canonical
+columns are validated and bulk-loaded in linear time; unsorted or duplicate rows
+fall back to incremental assignment semantics. Canonical bulk-loading capacity
+overflow raises `OverflowError` before allocation.
+"""
 function _linked_from_csc(::Type{Tm}, csc::SparseMatrixCSC{Tv, Ti}) where {Tm, Tv, Ti}
     m, n = _extension_dimensions(Ti, size(csc)...)
     retained, nonempty, canonical = _linked_csc_layout(csc)

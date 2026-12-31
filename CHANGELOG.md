@@ -26,6 +26,7 @@
 
 ### Changed
 - 2026-12-31: Bulk-load canonical CSC matrices into LNK and DILNKC in linear time while preserving incremental semantics for noncanonical input (P2 #18).
+- 2026-12-31: Move backend-specific bulk-loading helpers into LNK and DILNKC and document the loader methods.
 - 2026-12-30: Reuse lock-protected product-preconditioner work vectors while preserving aliasing and mixed-type fallbacks (P2 #16).
 - 2026-12-30: Bound correctness-test sweeps to 20 cases, shrink fixtures, and move construction timings to an opt-in benchmark.
 - 2026-12-30: Make clean MT flushes allocation-free and reuse extension buffers after merges (P2 #15).

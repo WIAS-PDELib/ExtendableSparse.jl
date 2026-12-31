@@ -118,6 +118,46 @@ function SparseMatrixDILNKC(csc::SparseArrays.SparseMatrixCSC{Tv, Ti}) where {
 end
 
 """
+    _linked_csc_slots(::Type{SparseMatrixDILNKC}, n, retained, nonempty) -> Int
+
+Return the number of linked-list slots required to bulk-load `retained` nonzero
+entries into `SparseMatrixDILNKC`; every retained entry occupies one slot.
+Dimensions and the `nonempty` column count do not consume slots in this backend.
+"""
+_linked_csc_slots(::Type{SparseMatrixDILNKC}, n, retained, nonempty) = retained
+
+"""
+    _linked_csc_storage(
+        ::Type{SparseMatrixDILNKC}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty
+    ) -> SparseMatrixDILNKC{Tv, Ti}
+
+Allocate a `SparseMatrixDILNKC{Tv, Ti}` with dimensions `m × n`, `count` nonzero
+entries, and zero-initialized linked-list buffers of capacity `max(10, entries)`.
+Pre-size its column-start dictionary for `nonempty` columns.
+"""
+function _linked_csc_storage(::Type{SparseMatrixDILNKC}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty) where {Tv, Ti}
+    capacity = max(10, Int(entries))
+    heads = Dict{Ti, Ti}()
+    sizehint!(heads, nonempty)
+    return SparseMatrixDILNKC{Tv, Ti}(
+        m, n, count, entries, zeros(Ti, capacity), heads, zeros(Ti, capacity), zeros(Tv, capacity)
+    )
+end
+
+"""
+    _bulk_column_head!(lnk::SparseMatrixDILNKC, j, next) -> (entry, next)
+
+Allocate the first bulk-loaded entry for column `j` at the next linked-list slot,
+record it in `lnk.colstart[j]`, and return its index together with the updated
+entry counter.
+"""
+function _bulk_column_head!(lnk::SparseMatrixDILNKC, j, next)
+    next += 1
+    lnk.colstart[j] = next
+    return next, next
+end
+
+"""
 $(TYPEDSIGNATURES)
     
 Find index in matrix.

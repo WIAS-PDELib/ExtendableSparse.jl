@@ -129,6 +129,45 @@ function SparseMatrixLNK(csc::SparseArrays.SparseMatrixCSC{Tv, Ti}) where {
     return _linked_from_csc(SparseMatrixLNK, csc)
 end
 
+"""
+    _linked_csc_slots(::Type{SparseMatrixLNK}, n, retained, nonempty) -> Int
+
+Return the number of linked-list slots required to bulk-load `retained` nonzero
+entries into `nonempty` columns: `n` column-head slots plus one slot per retained
+entry after the first in each column. Raise `OverflowError` if the slot count
+exceeds `typemax(Int)`.
+"""
+function _linked_csc_slots(::Type{SparseMatrixLNK}, n, retained, nonempty)
+    extra = retained - nonempty
+    n <= typemax(Int) - extra ||
+        throw(OverflowError("linked-list capacity exhausted; use a wider index type"))
+    return n + extra
+end
+
+"""
+    _linked_csc_storage(
+        ::Type{SparseMatrixLNK}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty
+    ) -> SparseMatrixLNK{Tv, Ti}
+
+Allocate a `SparseMatrixLNK{Tv, Ti}` with dimensions `m × n`, `count` nonzero
+entries, and `entries` zero-initialized linked-list slots. The `nonempty` count is
+ignored because LNK already reserves one head slot per column.
+"""
+function _linked_csc_storage(::Type{SparseMatrixLNK}, ::Type{Tv}, m::Ti, n::Ti, count::Ti, entries::Ti, nonempty) where {Tv, Ti}
+    capacity = Int(entries)
+    return SparseMatrixLNK{Tv, Ti}(
+        m, n, count, entries, zeros(Ti, capacity), zeros(Ti, capacity), zeros(Tv, capacity)
+    )
+end
+
+"""
+    _bulk_column_head!(lnk::SparseMatrixLNK, j, next) -> (entry, next)
+
+Start bulk-loading column `j` in `lnk` by reusing its preallocated head slot, and
+return the first entry index together with the unchanged entry counter.
+"""
+_bulk_column_head!(lnk::SparseMatrixLNK, j, next) = (j, next)
+
 function findindex(lnk::SparseMatrixLNK{Tv, Ti}, i, j) where {Tv, Ti}
     _check_extension_indices(lnk, i, j)
 
