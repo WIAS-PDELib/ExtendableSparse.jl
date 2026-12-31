@@ -22,6 +22,9 @@ BenchmarkMTFlush.main()
 
 include("test/benchmark_product_preconditioner.jl")
 BenchmarkProductPreconditioner.main()
+
+include("test/benchmark_csc_bulk_loading.jl")
+BenchmarkCSCBulkLoading.main()
 ```
 
 The construction benchmark retains the larger 1D/2D/3D problems, with at most
@@ -30,3 +33,5 @@ calls for measuring very short operations. Benchmarks report measurements;
 wall-clock ratios are not correctness assertions.
 The product-preconditioner benchmark uses at most 20 samples to compare both
 `ldiv!` forms and complete CG solves with the allocating implementation before #16.
+The CSC bulk-loading benchmark compares both linked-list backends with incremental
+insertion on six distributions, at most 20 samples per timing.

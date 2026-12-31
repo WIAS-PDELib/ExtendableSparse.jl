@@ -104,6 +104,10 @@ end
     include("test_constructors.jl")
 end
 
+@testset "CSC bulk loading" begin
+    include("test_csc_bulk_loading.jl")
+end
+
 @testset "Storage accessors" begin
     include("test_storage_accessors.jl")
 end

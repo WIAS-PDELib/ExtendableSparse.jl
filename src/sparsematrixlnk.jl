@@ -116,20 +116,17 @@ SparseMatrixLNK(m, n) = SparseMatrixLNK(Float64, m, n)
 """
 $(TYPEDSIGNATURES)
     
-Constructor from SparseMatrixCSC.
+Constructor from SparseMatrixCSC, preserving value/index types and dimensions.
+For canonical input, explicit stored zeros are omitted, as by incremental insertion.
+Canonical CSC columns are bulk-loaded in linear time; noncanonical row order or
+duplicates retain the incremental assignment semantics.
 
 """
 function SparseMatrixLNK(csc::SparseArrays.SparseMatrixCSC{Tv, Ti}) where {
         Tv, Ti <:
         Integer,
     }
-    lnk = SparseMatrixLNK{Tv, Ti}(csc.m, csc.n)
-    for j in 1:(csc.n)
-        for k in csc.colptr[j]:(csc.colptr[j + 1] - 1)
-            lnk[csc.rowval[k], j] = csc.nzval[k]
-        end
-    end
-    return lnk
+    return _linked_from_csc(SparseMatrixLNK, csc)
 end
 
 function findindex(lnk::SparseMatrixLNK{Tv, Ti}, i, j) where {Tv, Ti}

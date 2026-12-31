@@ -40,11 +40,10 @@ microbenchmarks in a 20-thread Julia 1.14.0-rc2 session. The timing and
 allocation observations below are relative measurements, not portable
 thresholds.
 
-- **Item 18 has the largest proven performance gain.** A linear bulk CSC loader
-  was 2.3–4× faster on standard `fdrand` matrices (allocations ~4× lower),
-  6–58× faster for regular columns with 4–256 entries, and >1000× faster for a
-  single 5000-entry column. This removes the quadratic per-column lookup in
-  both LNK and DILNKC constructors.
+- **Item 18 is now fixed** (2026-12-31). A linear bulk CSC loader removes the
+  quadratic per-column lookup in both LNK and DILNKC constructors; its shared
+  validation and benchmark comparing both backends with incremental insertion
+  are recorded below.
 - **Item 16 is now fixed** (2026-12-30). Product-owned, lock-protected scratch
   vectors remove hot-path allocations; compatibility fallbacks and complete
   Krylov-solve measurements are recorded below.
@@ -63,8 +62,8 @@ thresholds.
 - **Items 20–23 have no direct production performance gain.** Item 20 is an
   experimental API correctness issue; item 22 should precede item 19 tuning.
 
-Recommended remaining priority order: **18, 19, 17, 20, 21–23**
-(items 14–16 are solved).
+Recommended remaining priority order: **19, 17, 20, 21–23**
+(items 14–16 and 18 are solved).
 
 ## P1 — solved
 
@@ -421,7 +420,7 @@ Locations: `test/test_linearsolve.jl:109-123`,
 
 ## P2 — performance improvements
 
-Items **14–16 are solved**. Items 17–18 remain open.
+Items **14–16 and 18 are solved**. Item 17 remains open.
 
 ### 14. Remove unconditional timing from production summation
 
@@ -586,7 +585,20 @@ measured cost, leaving only ~10–20% attributable to copying/dispatch.
 
 ### 18. Avoid quadratic CSC-to-linked-list construction
 
-**Performance · Inspection; benchmark required**
+**Solved — 2026-12-31.** Both constructors share a validated linear bulk loader
+that preserves dimensions, value/index types, and independent buffers. Canonical
+inputs omit explicit stored zeros as incremental insertion does; unsorted rows
+or duplicates retain incremental assignment semantics, including a later zero
+overwriting a duplicate. Capacity is checked before allocation. Regressions:
+`test/test_csc_bulk_loading.jl` (431 checks across both backends, 12 representative
+backend/value/index combinations, empty/wide/skewed inputs, spare buffers,
+noncanonical and malformed inputs, and narrow-index boundaries).
+
+Verification: **3,074 full-suite checks passed** on Julia 1.14.0-rc2.
+Julia 1.10.14 with one thread passed **3,070 checks**, with one
+unsupported-documentation broken check.
+
+**Performance · Correctness and benchmark verified**
 
 Locations: `src/sparsematrixlnk.jl:116-126`,
 `src/sparsematrixdilnkc.jl:106-116`.
@@ -595,10 +607,10 @@ These constructors insert each known CSC entry through `setindex!`, searching
 the growing column list repeatedly. A column with `k` stored entries can take
 quadratic lookup work even though its complete structure is already known.
 
-- [ ] Build column links and values directly in a shared, validated bulk-loading
+- [x] Build column links and values directly in a shared, validated bulk-loading
       helper, targeting linear work in dimensions plus stored entries.
-- [ ] Decide/test how explicit stored zeros are preserved.
-- [ ] Benchmark long/skewed columns as well as short FEM-like columns; retain the
+- [x] Decide/test how explicit stored zeros are preserved.
+- [x] Benchmark long/skewed columns as well as short FEM-like columns; retain the
       incremental insertion path for ordinary assembly.
 
 **2026-12-28 benchmark:** a linear bulk-loader prototype matched the existing
@@ -608,6 +620,30 @@ from **0.706 ms to 0.175 ms** (4×, allocations 5.39 MB → 1.29 MB) for a
 `20 × 20 × 20` 3D grid. On synthetic columns, `k=4, 16, 64, 256` entries per
 column improved by **5.9×, 5.8×, 15×, and 58×**; a single 5000-entry column
 improved from **19.7 ms to 17.9 µs** (>1000×). DILNKC showed similar scaling.
+
+**2026-12-31 benchmark:** `test/benchmark_csc_bulk_loading.jl` compares both
+backends with the original incremental constructor in one process on Julia
+1.10.14 with one thread. Inputs are deterministic, construction is warmed, and
+each figure is the minimum of at most 20 samples after isolated execution.
+These are local observations, not CI thresholds or portable guarantees.
+
+| Input | Backend | Time before → after | Allocated bytes before → after | Speedup |
+| --- | --- | --- | --- | --- |
+| short (20 cols × 4) | LNK | 2.72 µs → 0.561 µs | 12,912 → 2,320 | 4.8× |
+| short (20 cols × 4) | DILNKC | 3.27 µs → 0.887 µs | 9,232 → 4,320 | 3.7× |
+| medium (100 cols × 64) | LNK | 426 µs → 27.0 µs | 711,152 → 153,856 | 15.8× |
+| medium (100 cols × 64) | DILNKC | 437 µs → 33.6 µs | 582,560 → 158,912 | 13.0× |
+| single long column | LNK | 19.5 ms → 20.1 µs | 526,688 → 120,256 | 970× |
+| single long column | DILNKC | 19.8 ms → 23.2 µs | 626,032 → 120,816 | 853× |
+| skewed columns | LNK | 19.5 ms → 20.0 µs | 654,752 → 121,792 | 976× |
+| skewed columns | DILNKC | 19.8 ms → 24.3 µs | 628,224 → 123,792 | 812× |
+| 2D grid | LNK | 1.58 ms → 0.402 ms | 3,835,568 → 1,190,656 | 3.9× |
+| 2D grid | DILNKC | 2.07 ms → 0.383 ms | 5,506,352 → 1,470,000 | 5.4× |
+| 3D grid | LNK | 1.80 ms → 0.462 ms | 5,454,888 → 1,286,656 | 3.9× |
+| 3D grid | DILNKC | 2.18 ms → 0.367 ms | 5,678,448 → 1,566,000 | 5.9× |
+
+The 2D grid has 49,600 stored entries; the 3D grid has 53,600. In all cases
+both backends produced matching CSC structure and values before timing.
 
 ## P3 — benchmark candidates and interface cleanup
 
